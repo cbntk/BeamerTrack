@@ -1,0 +1,29 @@
+[package]
+name = "beamertrack"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.94"
+license = "0BSD"
+description = "A desktop presenter for timed Beamer talks"
+default-run = "beamertrack"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+cap-std = "4"
+lopdf = { version = "0.48", default-features = false }
+percent-encoding = "2"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }
+tempfile = "3"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"

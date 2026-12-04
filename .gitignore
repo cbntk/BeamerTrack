@@ -1,0 +1,47 @@
+# Desktop and frontend builds
+/node_modules/
+/build/
+/src-tauri/target/
+/src-tauri/gen/
+
+# Private presentations, media and notes
+*.pdf
+!/demo/demo.pdf
+*.btrack
+!/demo/demo.btrack
+*.beamertrack.json
+*.mp4
+!/demo/demo.mp4
+*.m4v
+*.mov
+*.webm
+*.mkv
+*.avi
+
+# LaTeX build output
+*.aux
+*.log
+*.nav
+*.out
+*.snm
+*.toc
+*.vrb
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.xdv
+
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

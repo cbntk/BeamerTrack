@@ -1,0 +1,132 @@
+% SPDX-FileCopyrightText: 2026 BeamerTrack contributors
+% SPDX-License-Identifier: 0BSD
+
+\NeedsTeXFormat{LaTeX2e}[2021-06-01]
+\ProvidesPackage{beamertrack}[2026/12/04 Speaker notes, frame timing and media for BeamerTrack]
+\RequirePackage{etoolbox}
+\RequirePackage{iftex}
+\RequirePackage{graphicx}
+\RequirePackage{multimedia}
+\RequirePackage{expl3}
+\makeatletter
+\@ifclassloaded{beamer}{}{\PackageError{beamertrack}{This package requires beamer}{Use documentclass beamer.}}
+\def\bt@default{60}
+\global\let\bt@seconds\bt@default
+\ExplSyntaxOn
+\msg_new:nnn {beamertrack} {invalid-time}
+  {Speaking~time~must~be~positive.~Use~seconds~(e.g.~45)~or~MM:SS~(e.g.~01:30).}
+\cs_new_protected:Npn \bt_set_seconds:n #1 {
+  \fp_compare:nNnTF {#1} > {0}
+    {\xdef\bt@seconds{\fp_eval:n{#1}}}
+    {\msg_error:nn {beamertrack} {invalid-time}}
+}
+\seq_new:N \l_bt_clock_seq
+\cs_new_protected:Npn \bt_set_playtime:n #1 {
+  \regex_extract_once:nnNTF
+    {\A \s* ([0-9]+) : ([0-5][0-9]) \s* \Z} {#1} \l_bt_clock_seq
+    {
+      \bt_set_seconds:n
+        {60 * \seq_item:Nn \l_bt_clock_seq {2} + \seq_item:Nn \l_bt_clock_seq {3}}
+    }
+    {
+      \regex_match:nnTF {\A \s* [0-9]+ (?: \. [0-9]+ )? \s* \Z} {#1}
+        {\bt_set_seconds:n {#1}}
+        {\msg_error:nn {beamertrack} {invalid-time}}
+    }
+}
+\NewDocumentCommand{\btplaytime}{m}{\exp_args:Ne \bt_set_playtime:n {#1}}
+\NewDocumentCommand{\BeamerTrackTime}{m}{\bt_set_seconds:n{#1}}
+\NewDocumentCommand{\BeamerTrackDefaultTime}{m}{
+  \bt_set_seconds:n{#1}
+  \global\let\bt@default\bt@seconds
+}
+\cs_new_protected:Npn \bt_encode_notes:n #1 {
+  \str_set_convert:Nnnn \l_tmpa_str {#1} {default} {utf8/hex}
+  \xdef\bt@noteshex{\str_use:N \l_tmpa_str}
+}
+\cs_generate_variant:Nn \bt_encode_notes:n {e}
+\cs_new_protected:Npn \bt@encodenotes #1 {
+  \bt_encode_notes:e {\tl_to_str:n{#1}}
+}
+\ExplSyntaxOff
+% Use Beamer's overlay filter and its normal note-page behavior. Separate
+% successive note commands so they also read as paragraphs in the presenter.
+\newcommand<>{\btnote}[1]{%
+  \ifx\beamer@notes\@empty
+    \note#2{#1}%
+  \else
+    \note#2{\par#1}%
+  \fi
+}
+% Reset BEFORE frame options are read, including fragile frames and \frame{...}.
+\pretocmd{\beamer@@@@frame}{\global\let\bt@seconds\bt@default}{}{%
+  \PackageError{beamertrack}{Could not hook beamer frames}{Please report your beamer version.}}
+\define@key{beamerframe}{bt}{\BeamerTrackTime{#1}}
+% Capture Beamer's already overlay-filtered notes before each slide is shipped.
+% Hex encoding preserves TeX tokens and Unicode without JSON/string escaping.
+\def\bt@noteshex{}
+\def\bt@capturenotes{%
+  \begingroup
+  \edef\bt@notestokens{%
+    \unexpanded\expandafter{\beamer@notes}%
+    \ifx\beamer@noteitems\@empty\else
+      \noexpand\par\unexpanded\expandafter{\beamer@noteitems}%
+    \fi
+  }%
+  \expandafter\bt@encodenotes\expandafter{\bt@notestokens}%
+  \endgroup
+  \bt@writeentry
+}
+\pretocmd{\beamer@framenotesend}{\bt@capturenotes}{}{%
+  \PackageError{beamertrack}{Could not hook beamer notes}{Please report your beamer version.}}
+\newwrite\bt@file
+\newcount\bt@page
+\AtBeginDocument{\immediate\openout\bt@file=\jobname.btrack\relax}
+% One entry per slide, also when pgfpages combines slide + notes on one PDF page.
+\def\bt@writeentry{%
+  \global\advance\bt@page by1\relax
+  \immediate\write\bt@file{{"page":\the\bt@page,"frame":"\the\beamer@zoomframecount","seconds":\bt@seconds,"notes_tex_hex":"\bt@noteshex"}}%
+}
+\AtEndDocument{\immediate\closeout\bt@file}
+% Linked video; compatible with Beamer's multimedia package and existing PDFs.
+\newcommand{\btlinkedvideo}[3][width=.75\linewidth]{%
+  \movie[poster]{\includegraphics[#1]{#2}}{#3}%
+}
+% Embedded video, using a standard PDF Movie annotation and EmbeddedFile stream.
+% Direct PDF engines only; the linked variant also works with XeLaTeX.
+\newsavebox{\bt@posterbox}
+\newcommand{\btembeddedvideo}[3][width=.75\linewidth]{%
+  \ifPDFTeX\bt@embed{#1}{#2}{#3}%
+  \else\ifLuaTeX\bt@embed{#1}{#2}{#3}%
+  \else\PackageError{beamertrack}{Embedded video requires pdfLaTeX or LuaLaTeX}{Use btlinkedvideo for linked video under XeLaTeX.}%
+  \fi\fi
+}
+\newcommand{\bt@embed}[3]{%
+  \begingroup
+  \sbox\bt@posterbox{\includegraphics[#1]{#2}}%
+  \immediate\beamer@pdfobj stream attr { /Type /EmbeddedFile } file {#3}%
+  \edef\bt@stream{\the\beamer@pdflastobj}%
+  % Use a neutral filename so PDF string escaping is independent of the disk path.
+  \immediate\beamer@pdfobj {<< /Type /Filespec /F (beamertrack-video.mp4) /EF << /F \bt@stream\space 0 R >> >>}%
+  \edef\bt@spec{\the\beamer@pdflastobj}%
+  \leavevmode
+  \beamer@pdfannot width \wd\bt@posterbox height \ht\bt@posterbox depth \dp\bt@posterbox
+    { /Subtype /Movie /Movie << /F \bt@spec\space 0 R >> }%
+  \usebox\bt@posterbox
+  \endgroup
+}
+% Previous public names produce the same annotations.
+\let\BeamerTrackVideo\btlinkedvideo
+\let\BeamerTrackEmbeddedVideo\btembeddedvideo
+
+% Give existing documents a chance to load animate with their own package options.
+\AtEndPreamble{\IfFileExists{animate.sty}{\RequirePackage{animate}}{}}
+\NewDocumentCommand{\btanimation}{O{} m +m}{%
+  \@ifundefined{animateinline}{%
+    \PackageError{beamertrack}{Animation requires the animate package}{Install animate and compile the document twice.}%
+  }{%
+    \begin{animateinline}[#1]{#2}#3\end{animateinline}%
+  }%
+}
+\makeatother
+\endinput

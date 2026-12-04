@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "presenter",
+  "description": "Close the presenter window after saving.",
+  "windows": ["main"],
+  "permissions": ["core:window:allow-destroy"]
+}

@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "audience",
+  "description": "Send keyboard input from the presentation window and toggle fullscreen.",
+  "windows": ["audience"],
+  "permissions": [
+    "core:event:allow-emit-to",
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-set-fullscreen"
+  ]
+}

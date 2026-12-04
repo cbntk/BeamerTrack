@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>BeamerTrack</title>
+  <rect x="3" y="3" width="122" height="122" rx="28" fill="#252f2a"/>
+  <path d="M64 82v10m-18 12 18-12 18 12" fill="none" stroke="#a7c3ad" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M25 29h78v46a7 7 0 0 1-7 7H32a7 7 0 0 1-7-7z" fill="#faf8f2"/>
+  <path d="M23 27h82" fill="none" stroke="#a7c3ad" stroke-width="8" stroke-linecap="round"/>
+  <path d="M41 54h46" fill="none" stroke="#cbd3c8" stroke-width="8" stroke-linecap="round"/>
+  <path d="M41 54h21" fill="none" stroke="#34584a" stroke-width="8" stroke-linecap="round"/>
+  <path d="M64 44v20" fill="none" stroke="#a05339" stroke-width="7" stroke-linecap="round"/>
+</svg>

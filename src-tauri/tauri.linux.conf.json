@@ -1,0 +1,36 @@
+{
+  "bundle": {
+    "targets": ["deb"],
+    "linux": {
+      "deb": {
+        "depends": ["xdg-desktop-portal", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-libav"],
+        "files": {
+          "/usr/share/applications/io.github.cbntk.beamertrack.desktop": "linux/io.github.cbntk.beamertrack.desktop",
+          "/usr/share/icons/hicolor/scalable/apps/io.github.cbntk.beamertrack.svg": "../public/beamertrack.svg"
+        }
+      },
+      "rpm": {
+        "depends": ["xdg-desktop-portal"],
+        "files": {
+          "/usr/share/applications/io.github.cbntk.beamertrack.desktop": "linux/io.github.cbntk.beamertrack.desktop",
+          "/usr/share/icons/hicolor/scalable/apps/io.github.cbntk.beamertrack.svg": "../public/beamertrack.svg"
+        }
+      },
+      "appimage": {
+        "bundleMediaFramework": true,
+        "files": {
+          "/usr/share/applications/io.github.cbntk.beamertrack.desktop": "linux/io.github.cbntk.beamertrack.desktop",
+          "/usr/share/icons/hicolor/scalable/apps/io.github.cbntk.beamertrack.svg": "../public/beamertrack.svg"
+        }
+      },
+      "pacman": {
+        "depends": ["xdg-desktop-portal", "gst-plugins-good", "gst-plugins-bad", "gst-libav"],
+        "files": {
+          "/usr/share/applications/io.github.cbntk.beamertrack.desktop": "linux/io.github.cbntk.beamertrack.desktop",
+          "/usr/share/icons/hicolor/scalable/apps/io.github.cbntk.beamertrack.svg": "../public/beamertrack.svg"
+        },
+        "pkgname": "beamertrack"
+      }
+    }
+  }
+}

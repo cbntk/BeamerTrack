@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { chromium } from "playwright-core";
+import { preview } from "vite";
+import german from "../../locales/de.json" with { type: "json" };
+
+test("presenter controls work together on the bundled PDF", { timeout: 45_000 }, async t => {
+  const server = await preview({ preview: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
+  t.after(() => server.close());
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const buffer = await readFile(new URL("../../../demo/demo.pdf", import.meta.url));
+
+  // Exercise the shipped UI and PDF renderer. Only the native file chooser,
+  // window events and the backend response are replaced for this browser.
+  const source = await readFile(new URL("../../../demo/demo.btrack", import.meta.url), "utf8");
+  const plan = source.trim().split("\n").map(line => {
+    const { seconds, notes_tex_hex } = JSON.parse(line);
+    return { seconds, notes: Buffer.from(notes_tex_hex, "hex").toString() };
+  });
+  assert.equal(plan.length, 6);
+  await page.addInitScript(({ pdf, german, pages }) => {
+    window.isTauri = true;
+    let callback = 0;
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: "main" } },
+      transformCallback: () => ++callback,
+      invoke: async (cmd, args) => {
+        switch (cmd) {
+          case "plugin:event|listen": return args.handler;
+          case "list_languages": return [german, { code: "en", name: "English", translations: {} }];
+          case "open_demo": return { id: "demo", name: "demo.pdf" };
+          case "page_media": return [];
+          case "save_plan": window.savedNotes = args.pages.map(p => p.notes); return;
+          case "eject_deck": window.ejected = args.id; return;
+          case "get_pdf": return Uint8Array.from(atob(pdf), char => char.charCodeAt(0)).buffer;
+          case "activate_deck": return { pages, latexPages: pages, totalSeconds: null, warnings: [], source: "LaTeX schedule" };
+          default: return null;
+        }
+      },
+    };
+  }, { pdf: buffer.toString("base64"), german, pages: plan });
+
+  await page.goto(server.resolvedUrls.local[0]);
+  await page.click("#demo");
+  await page.waitForSelector("#slide-list canvas");
+  await page.click("#overview");
+  assert.equal(await page.locator("#slides-sidebar").isVisible(), false);
+  await page.click("#overview");
+  await page.click("#slide-list button:nth-child(2)");
+  assert.equal(await page.inputValue("#notes"), plan[1].notes);
+
+  for (const id of ["timer", "reset"]) {
+    assert.equal(await page.locator("#" + id).evaluate(node => !!node.closest(".timing")), true);
+  }
+  await page.fill("#header-total", "7");
+  await page.press("#header-total", "Enter");
+  assert.equal(await page.textContent("#budget"), "02:35");
+  await page.click("#plan");
+  await page.locator("#plan-rows textarea").nth(1).fill("Another note");
+  await page.click("#restore-latex");
+  await page.click("#plan-form [type=submit]");
+  assert.equal(await page.inputValue("#notes"), plan[1].notes);
+  assert.equal(await page.textContent("#budget"), "02:00");
+
+  await page.click("#ink-pen");
+  assert.equal(await page.getAttribute("#ink-pen", "aria-pressed"), "true");
+  // Hovering a selected tool must preserve its selection color in light mode.
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.hover("#ink-pen");
+  await page.waitForFunction(() => {
+    const timer = document.getElementById("timer");
+    const tool = document.getElementById("ink-pen");
+    return document.documentElement.dataset.theme === "light"
+      && getComputedStyle(tool).backgroundColor === getComputedStyle(timer).backgroundColor;
+  });
+  await page.click("#expand-stage");
+  assert.equal(await page.locator(".workgrid .side").isVisible(), false);
+  await page.keyboard.press("Escape");
+  const segments = await page.locator(".timeline-pages").boundingBox();
+  await page.mouse.move(segments.x + segments.width * 0.6, segments.y + 8);
+  await page.waitForSelector(".timeline-preview canvas");
+  assert.equal(await page.locator(".timeline-preview span").textContent(), "4 / 6");
+
+  await page.click("#settings");
+  await page.click("#open-warnings");
+  assert.equal(await page.locator("#warnings-dialog").isVisible(), true);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.textContent("#plan"), "Schedule");
+  await page.click("#language");
+  await page.selectOption("#language-select", "de");
+  assert.equal(await page.textContent("#plan"), german.translations.Schedule);
+  await page.selectOption("#language-select", "en");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.textContent("#plan"), "Schedule");
+  await page.fill("#notes", "Edit before ejecting");
+  await page.click("#eject");
+  await page.waitForSelector("#empty");
+  assert.equal(await page.locator("#workspace").isVisible(), false);
+  assert.equal(await page.locator("#eject").isDisabled(), true);
+  assert.deepEqual(await page.evaluate(() => [window.savedNotes[1], window.ejected]), ["Edit before ejecting", "demo"]);
+  assert.equal(await page.locator("#slide-list canvas").count(), 0);
+  await page.click("#demo");
+  await page.waitForSelector("#current-pdf canvas");
+  assert.equal(await page.locator("#eject").isDisabled(), false);
+  await page.click("#language");
+  await page.selectOption("#language-select", "de");
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.lang === "de");
+  assert.equal(await page.textContent("#plan"), german.translations.Schedule);
+  assert.deepEqual(errors, []);
+});

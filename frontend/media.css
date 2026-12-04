@@ -1,0 +1,25 @@
+.media-overlay { position: absolute; z-index: 1; pointer-events: none; overflow: hidden; }
+.ink-overlay { z-index: 2; }
+.media-region, .media-picture, .media-hit { position: absolute; }
+.media-picture, button.media-hit { inset: 0; width: 100%; height: 100%; }
+.media-picture { display: grid; place-items: center; overflow: hidden; pointer-events: none; }
+.media-picture video, .media-picture canvas { width: 100%; height: 100%; display: block; object-fit: contain; }
+.media-picture video[hidden] { display: none; }
+button.media-hit, button.media-hit:hover, button.media-hit:active {
+  pointer-events: auto; min-height: 0; min-width: 0; padding: 0; border: 0; border-radius: 0;
+  background: transparent; box-shadow: none; touch-action: manipulation;
+}
+button.media-hit:not(.audience-hit):hover, button.media-hit:not(.audience-hit):focus-visible {
+  outline: 2px solid var(--ring); outline-offset: -2px;
+}
+.media-controls {
+  display: flex; align-items: center; gap: .45rem; flex: none; padding: 3px 12px;
+  color: var(--card-foreground); background: var(--card); border-bottom: 1px solid var(--border);
+}
+.media-controls button { display: grid; place-items: center; background: transparent; box-shadow: none; border: none; min-height: 29px; width: 29px; padding: 4px; }
+.media-controls button:hover { background: var(--secondary); }
+.media-controls svg { width: 17px; height: 17px; }
+.media-controls input[type=range] { accent-color: var(--primary); height: 16px; }
+.media-controls input:first-of-type { flex: 1; min-width: 26px; }
+.media-controls input:last-of-type { width: clamp(35px, 5vw, 75px); }
+.media-controls span { flex: none; color: var(--muted-foreground); font: 11px var(--mono, monospace); }

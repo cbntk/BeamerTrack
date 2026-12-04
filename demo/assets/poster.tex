@@ -1,0 +1,16 @@
+% SPDX-FileCopyrightText: 2026 BeamerTrack contributors
+% SPDX-License-Identifier: 0BSD
+\documentclass[tikz,border=0pt]{standalone}
+\begin{document}
+\begin{tikzpicture}
+  \clip (0,0) rectangle (12,5);
+  \definecolor{background}{HTML}{304D42}
+  \definecolor{line}{HTML}{6F8977}
+  \definecolor{paper}{HTML}{FAF8F2}
+  \fill[background] (0,0) rectangle (12,5);
+  \foreach \radius in {1.8,2.4,...,8.4}
+    \draw[line,line width=.6pt] (11.4,-1.7) circle (\radius);
+  \fill[paper] (6,2.5) circle (.66);
+  \fill[background] (5.82,2.78) -- (5.82,2.22) -- (6.32,2.5) -- cycle;
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,24 @@
+% SPDX-FileCopyrightText: 2026 BeamerTrack contributors
+% SPDX-License-Identifier: 0BSD
+
+\begin{frame}{Time per slide}
+  \btplaytime{02:00}
+  \btnote{Slide two has the largest budget at two minutes. Change the total duration in the toolbar and compare the new slide budgets.}
+  \begin{block}{A schedule for six slides}
+    Each segment represents one slide. Its width shows how much of the
+    325-second talk the speaker plans to spend on that slide.
+  \end{block}
+  \medskip
+  \centering
+  \begin{tikzpicture}[x=0.037cm,y=1cm]
+    \foreach \a/\b/\label/\shade in
+      {0/10/1/Clay,10/130/2/Forest,130/175/3/Forest!60!Sage,175/220/4/Forest!78!Sage,220/310/5/Forest!40!Sage,310/325/6/Clay!65!Paper}{
+      \fill[\shade] (\a,0) rectangle (\b,.56);
+      \draw[Paper,line width=1pt] (\a,0) -- (\a,.56);
+      \node[font=\footnotesize] at ({(\a+\b)/2},-.27) {\label};
+    }
+  \end{tikzpicture}
+
+  \smallskip
+  {\small Slide budgets in seconds: \(10,\;120,\;45,\;45,\;90,\;15\).}
+\end{frame}

@@ -1,0 +1,72 @@
+/*
+ * Theme token structure originally adapted from tweakcn's Supabase preset.
+ * https://tweakcn.com/r/themes/supabase.json (Apache-2.0)
+ */
+/* Both themes use the paper, forest, sage and clay palette of the demo slides. */
+:root[data-theme] {
+  color-scheme: light;
+  --background: #faf8f2;
+  --foreground: #252f2a;
+  --card: #fffdf7;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--card-foreground);
+  --primary: #34584a;
+  --primary-hover: #274738;
+  --primary-foreground: #faf8f2;
+  --secondary: #e8eee4;
+  --secondary-foreground: #35483d;
+  --muted: #d9e3d6;
+  --muted-foreground: #526058;
+  --accent: #dce8da;
+  --accent-foreground: #34584a;
+  --border: #cbd3c8;
+  --input: #818d80;
+  --ring: #a05339;
+  --success: #34584a;
+  --warning: #965035;
+  --destructive: #9e302c;
+  --stage: #dce2d7;
+  --timeline-marker: var(--ring);
+  --paper-back: #d6e0d1;
+  --paper-back-border: #8d9f8c;
+  --paper-front: var(--primary);
+  --paper-front-border: #2b493c;
+  --paper-bars: #cad9bf;
+  --paper-rule: #a7baaa;
+  --radius: 0.6rem;
+  --shadow: 0 1px 3px rgb(0 0 0 / 4%);
+  --control-shadow: 0 1px 1px rgb(0 0 0 / 5%);
+  background-color: var(--background);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #121212;
+  --foreground: #eeeae1;
+  --card: #1e1e1e;
+  --primary: #a7c3ad;
+  --primary-hover: #bfd3bf;
+  --primary-foreground: #1d3025;
+  --secondary: #2b2b2b;
+  --secondary-foreground: #dedede;
+  --muted: #343434;
+  --muted-foreground: #aeaeae;
+  --accent: #33473a;
+  --accent-foreground: var(--primary);
+  --border: #323232;
+  --input: #808080;
+  --ring: #dfa286;
+  --success: var(--primary);
+  --warning: #e6ac84;
+  --destructive: #ee968b;
+  --stage: #171717;
+  --paper-back: #435b4b;
+  --paper-back-border: #748775;
+  --paper-front: #34584a;
+  --paper-front-border: #779382;
+  --paper-bars: #c7d7be;
+  --paper-rule: #9cb29e;
+  --shadow: none;
+  --control-shadow: none;
+}

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=BeamerTrack
+Comment=Present PDFs with private notes and slide timing
+Exec=beamertrack %f
+Icon=io.github.cbntk.beamertrack
+Terminal=false
+NoDisplay=true
+StartupWMClass=io.github.cbntk.beamertrack
+Categories=Office;Presentation;

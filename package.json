@@ -1,0 +1,32 @@
+{
+  "name": "beamertrack",
+  "version": "0.1.0",
+  "private": true,
+  "license": "0BSD",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "tauri dev",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "tauri": "tauri",
+    "test": "node --test frontend/tests/*.test.mjs",
+    "test:ui": "node --test frontend/tests/browser/*.test.mjs",
+    "package": "tauri build -- --locked",
+    "package:arch": "tauri build --bundles pacman -- --locked && cd src-tauri/target/release/bundle/pacman && makepkg --force --clean"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0",
+    "@types/node": "^22.15.0",
+    "playwright-core": "1.65.2",
+    "typescript": "~5.9.3",
+    "vite": "7.3.8",
+    "vite-plugin-static-copy": "^3.4.0"
+  }
+}

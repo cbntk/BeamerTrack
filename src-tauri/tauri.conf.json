@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "BeamerTrack",
+  "version": "0.1.0",
+  "identifier": "io.github.cbntk.beamertrack",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../build/frontend"
+  },
+  "app": {
+    "windows": [{
+      "label": "main",
+      "title": "BeamerTrack",
+      "width": 1280,
+      "height": 820,
+      "minWidth": 800,
+      "minHeight": 580,
+      "backgroundColor": "#131a24",
+      "center": true
+    }],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Productivity",
+    "publisher": "BeamerTrack",
+    "copyright": "2026 BeamerTrack contributors",
+    "license": "0BSD",
+    "homepage": "https://github.com/cbntk/BeamerTrack",
+    "longDescription": "Show slides on a second screen while following private notes, playing videos and tracking the speaking time for each slide.",
+    "shortDescription": "Present PDFs with private notes and slide timing",
+    "icon": [
+      "icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png",
+      "icons/icon.icns", "icons/icon.ico"
+    ],
+    "resources": {
+      "../LICENSE": "licenses/BeamerTrack.txt",
+      "../THIRD_PARTY_NOTICES.md": "licenses/THIRD_PARTY_NOTICES.md",
+      "../LICENSES/": "licenses/components/"
+    }
+  }
+}

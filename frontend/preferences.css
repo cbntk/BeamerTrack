@@ -1,0 +1,32 @@
+#settings-menu { width: max-content; min-width: 290px; }
+#settings-menu button, #recent-menu button { gap: 8px; border-radius: 5px; font-weight: 500; }
+#settings-menu button:focus-visible, #recent-menu button:focus-visible { background: var(--secondary); outline-offset: -2px; }
+#settings-menu button[aria-checked]::before { content: ""; box-sizing: border-box; flex: none; width: 14px; height: 14px; border: 1px solid var(--input); border-radius: 3px; }
+#settings-menu button[role="menuitemradio"]::before { border-radius: 50%; }
+#settings-menu button[aria-checked="true"]::before { content: "✓"; display: inline-grid; place-items: center; background: var(--primary); border-color: var(--ring); color: var(--primary-foreground); font-size: 10px; }
+#settings-menu kbd, #output-screen .icon { margin-left: auto; }
+#output-screen .icon, .pref-back .icon { width: 13px; }
+.toolbar-popover hr { height: 1px; border: 0; margin: 4px 0; background: var(--border); }
+#recent-menu { min-width: 220px; }
+#recent-menu > strong { display: block; padding: 6px 8px; color: var(--muted-foreground); font-size: 12px; }
+#recent-menu button { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pref-content { display: flex; flex-direction: column; gap: 15px; padding: 20px; overflow: auto; }
+.pref-content > p { line-height: 1.55; color: var(--muted-foreground); }
+.pref-field, .pref-check { display: flex; align-items: center; gap: 9px; font-size: 14px; }
+.pref-field { justify-content: space-between; }
+.pref-field input, .pref-field select { min-height: 34px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--secondary); color: var(--foreground); }
+.pref-field input { width: 95px; font-family: var(--sans); font-variant-numeric: tabular-nums; }
+#language-dialog { width: min(440px, 85vw); }
+#language-dialog .pref-content > button { justify-content: flex-start; }
+#language-select { min-width: 160px; }
+#warnings-preview { white-space: pre-line; font-size: 13px; }
+.pref-content .pref-error, #warnings-error { color: var(--destructive); font-size: 13px; }
+#warnings-default { margin-right: auto; }
+#about-dialog { width: min(720px, 86vw); }
+.about-brand, .about-tabs { display: flex; align-items: center; gap: 8px; }
+.about-brand strong { font-size: 21px; letter-spacing: -.025em; }
+.about-tabs { gap: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.about-tabs button { min-height: 30px; }
+.about-tabs [aria-pressed=true] { color: var(--accent-foreground); background: var(--accent); }
+#about-text { max-height: 50vh; margin: 0; padding: 12px; overflow: auto; border-radius: 6px; background: var(--secondary); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); }
+#reset-confirm { color: var(--destructive); }

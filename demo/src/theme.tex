@@ -1,0 +1,65 @@
+% SPDX-FileCopyrightText: 2026 BeamerTrack contributors
+% SPDX-License-Identifier: 0BSD
+
+\definecolor{Paper}{HTML}{FAF8F2}
+\definecolor{Ink}{HTML}{252F2A}
+\definecolor{Forest}{HTML}{34584A}
+\definecolor{Sage}{HTML}{E8EEE4}
+\definecolor{Clay}{HTML}{A05339}
+\definecolor{Rule}{HTML}{CBD3C8}
+\definecolor{Secondary}{HTML}{526058}
+
+\setbeamercolor{normal text}{fg=Ink,bg=Paper}
+\setbeamercolor{background canvas}{bg=Paper}
+\setbeamercolor{structure}{fg=Forest}
+\setbeamercolor{frametitle}{fg=Ink}
+\setbeamercolor{block title}{fg=Forest,bg=Sage}
+\setbeamercolor{block body}{fg=Ink,bg=Sage}
+\setbeamercolor{footline}{fg=Secondary}
+\setbeamersize{text margin left=8mm,text margin right=8mm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\raisebox{.18ex}{\color{Clay}\rule{.45em}{1.2pt}}}
+\setbeamertemplate{enumerate item}{\color{Clay}\insertenumlabel.}
+
+\setbeamertemplate{frametitle}{%
+  \vspace*{3mm}\insertframetitle\par\vspace{1mm}%
+  {\color{Rule}\hrule height .45pt}}
+
+% A single flat panel keeps the heading and text together.
+\setbeamertemplate{block begin}{%
+  \begin{beamercolorbox}[wd=\linewidth,sep=3mm]{block body}%
+    \begin{minipage}{\dimexpr\linewidth-6mm\relax}\raggedright
+    {\usebeamercolor[fg]{block title}\usebeamerfont{block title}\insertblocktitle\par}%
+    \vspace{1.4mm}\raggedright}
+\setbeamertemplate{block end}{\end{minipage}\end{beamercolorbox}}
+
+\setbeamertemplate{footline}{%
+  \hspace*{8mm}\begin{minipage}{\dimexpr\paperwidth-16mm\relax}
+    {\color{Rule}\hrule height .45pt}\vspace{1.4mm}%
+    \usebeamerfont{footline}\strut\insertshorttitle\hfill
+    \insertframenumber\,/\,\inserttotalframenumber\strut\par\vspace{2mm}
+  \end{minipage}}
+
+\setbeamertemplate{title page}{%
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{.59\textwidth}
+      {\color{Clay}\rule{10mm}{1.5pt}\par}\vspace{3mm}
+      {\Huge\color{Ink}\inserttitle\par}\vspace{2mm}
+      {\large\color{Secondary}\insertsubtitle\par}
+    \end{column}
+    \begin{column}{.37\textwidth}
+      \centering
+      \begin{tikzpicture}
+        % Each arc shows one slide's share of the 325-second talk.
+        \def\startangle{90}
+        \foreach \budget/\shade in {10/Clay,120/Forest,45/Forest!60!Sage,45/Forest!78!Sage,90/Forest!40!Sage,15/Clay!65!Paper}{
+          \pgfmathsetmacro{\endangle}{\startangle-(360/325)*\budget}
+          \draw[\shade,line width=5pt] (\startangle-1.6:1.75)
+            arc[start angle=\startangle-1.6,end angle=\endangle+1.6,radius=1.75];
+          \xdef\startangle{\endangle}
+        }
+        \node[text=Ink,font=\LARGE] at (0,.12) {5:25};
+        \node[text=Secondary,font=\scriptsize] at (0,-.4) {Total duration};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}}
