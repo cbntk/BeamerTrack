@@ -23,6 +23,7 @@ pub(crate) struct ActiveDeck {
     pub(crate) private_path: PathBuf,
     pub(crate) authored: Plan,
     pub(crate) baseline: Plan,
+    pub(crate) btrack: Option<crate::plan::btrack::Btrack>,
 }
 
 #[derive(Clone, Serialize)]

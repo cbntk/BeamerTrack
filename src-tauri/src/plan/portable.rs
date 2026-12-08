@@ -43,6 +43,7 @@ pub(crate) fn export(
         let mut row = previous.remove(&index).unwrap_or_default();
         row.insert("page".into(), json!(index));
         row.insert("seconds".into(), json!(page.seconds));
+        row.insert("disabled".into(), json!(page.disabled));
         row.insert("notes".into(), json!(page.notes));
         row.insert(
             "override_seconds".into(),

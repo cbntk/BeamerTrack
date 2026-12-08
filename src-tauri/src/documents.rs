@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: 0BSD
-use crate::plan::{self, Page, Plan, Sidecar};
+use crate::plan::btrack::{open_file, Saved, Schedule};
+use crate::plan::{self, Page, Sidecar};
 use crate::session::{
     background, presenter, session, ActiveDeck, ApiResult, Audience, DeckHandle, Document,
 };
@@ -173,9 +174,7 @@ pub(crate) struct ActivePlan {
     #[serde(flatten)]
     deck: DeckHandle,
     #[serde(flatten)]
-    plan: Plan,
-    #[serde(rename = "latexPages")]
-    latex_pages: Option<Vec<Page>>,
+    schedule: Schedule,
 }
 
 #[tauri::command]
@@ -206,21 +205,19 @@ pub(crate) async fn activate_deck(
             .map_err(|e| e.to_string())?
             .join("plans")
             .join(format!("{key}.json"));
-        let (authored, baseline, mut plan) = match &document.path {
-            Some(path) => plan::load(
-                page_count,
-                Sidecar::File(&path.with_extension("btrack")),
-                Some(&path.with_extension("beamertrack.json")),
-                &private_path,
-            ),
-            None => plan::load(
-                page_count,
-                Sidecar::Embedded(DEMO_BTRACK),
-                None,
-                &private_path,
-            ),
+        let (authored, baseline, mut schedule, btrack) = match &document.path {
+            Some(path) => open_file(page_count, path, &private_path),
+            None => {
+                let (authored, baseline, plan) = plan::load(
+                    page_count,
+                    Sidecar::Embedded(DEMO_BTRACK),
+                    None,
+                    &private_path,
+                );
+                let schedule = Schedule::new(&authored, plan);
+                (authored, baseline, schedule, None)
+            }
         };
-        let latex_pages = authored.has_latex.then(|| authored.pages.clone());
         let audience = {
             let mut state = session(&app)?;
             if state.pending.as_ref().is_none_or(|d| d.handle.id != id) {
@@ -229,7 +226,9 @@ pub(crate) async fn activate_deck(
             state.pending = None;
             if let Some(path) = &document.path {
                 if let Err(error) = crate::recent::remember(&app, path) {
-                    plan.warnings
+                    schedule
+                        .plan
+                        .warnings
                         .push(format!("Could not save the recent files list: {error}"));
                 }
             }
@@ -238,6 +237,7 @@ pub(crate) async fn activate_deck(
                 private_path,
                 authored,
                 baseline,
+                btrack,
             });
             state.audience = Audience {
                 id: Some(id),
@@ -250,8 +250,7 @@ pub(crate) async fn activate_deck(
             .map_err(|e| e.to_string())?;
         Ok(ActivePlan {
             deck: document.handle.clone(),
-            plan,
-            latex_pages,
+            schedule,
         })
     })
     .await
@@ -294,16 +293,28 @@ pub(crate) async fn save_plan(
     id: String,
     pages: Vec<Page>,
     total_seconds: Option<f64>,
-) -> ApiResult<()> {
+) -> ApiResult<Saved> {
     presenter(&window)?;
     background(move || {
-        let state = session(&app)?;
+        let mut state = session(&app)?;
         let deck = state
             .active
-            .as_ref()
+            .as_mut()
             .filter(|d| d.document.handle.id == id)
             .ok_or("The presentation is closed.")?;
-        plan::save(&deck.private_path, &deck.baseline, &pages, total_seconds)
+        if let Some(btrack) = &mut deck.btrack {
+            return btrack.save(
+                &mut deck.authored,
+                &deck.private_path,
+                &pages,
+                total_seconds,
+            );
+        }
+        plan::save(&deck.private_path, &deck.baseline, &pages, total_seconds)?;
+        Ok(Saved {
+            location: "local",
+            refreshed: None,
+        })
     })
     .await
 }
@@ -349,7 +360,7 @@ pub(crate) async fn export_plan(
             .filter(|d| d.document.handle.id == id)
             .ok_or("The presentation is closed.")?;
         let baseline = plan::portable::export(&destination, &deck.authored, &pages, total_seconds)?;
-        if pdf_path.is_some() {
+        if pdf_path.is_some() && deck.btrack.is_none() {
             // The adjacent file is now the baseline for subsequent private
             // autosaves, including edits that revert an exported value.
             deck.baseline = baseline;

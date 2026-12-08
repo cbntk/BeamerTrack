@@ -80,6 +80,7 @@ for (const compiler of ["pdflatex", "lualatex"]) {
 \begin{document}
 \begin{frame}{First}
   \btplaytime{01:05}
+  \btbackup
   \btnote{Hello, 東京.}
   \btnote<2>{An \textbf{example}.}
   First \pause Second
@@ -101,6 +102,7 @@ for (const compiler of ["pdflatex", "lualatex"]) {
     assert.equal(entries[0].frame, entries[1].frame);
     assert.equal(new Set(entries.map(row => row.frame)).size, 4);
     assert.deepEqual(entries.map(row => row.seconds), [65, 65, 23, 3.5, 60]);
+    assert.deepEqual(entries.map(row => row.disabled), [true, true, false, false, false]);
     assert.deepEqual(notes, [
       "Hello, 東京.",
       String.raw`Hello, 東京.\par An \textbf {example}.`,
