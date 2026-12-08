@@ -21,6 +21,7 @@ export class WeightedTimeline {
   private deck: Pdf | null = null;
   private split = false;
   private cumulative: number[] = [];
+  private pages: number[] = [];
   private snapshot?: TimingSnapshot;
   private selected = 0;
   private pointer?: number;
@@ -79,7 +80,7 @@ export class WeightedTimeline {
     };
     onLanguageChange(() => {
       this.slider.setAttribute("aria-label", tr("Elapsed time"));
-      Array.from(this.bars.children).forEach((button, i) => button.setAttribute("aria-label", tr("Slide {page}", { page: i + 1 })));
+      Array.from(this.bars.children).forEach((button, i) => button.setAttribute("aria-label", tr("Slide {page}", { page: this.pages[i] })));
     });
     window.addEventListener("blur", () => this.cancelPreview());
   }
@@ -90,9 +91,10 @@ export class WeightedTimeline {
     this.split = split;
     this.selected = 0;
     let sum = 0;
-    this.cumulative = weights.map(weight => (sum += weight));
-    this.bars.replaceChildren(...weights.map((w, index) => {
-      const number = index + 1;
+    this.pages = weights.flatMap((weight, i) => weight > 0 ? [i + 1] : []);
+    this.cumulative = this.pages.map(page => (sum += weights[page - 1]));
+    this.bars.replaceChildren(...this.pages.map(number => {
+      const w = weights[number - 1];
       const button = document.createElement("button");
       button.type = "button";
       button.style.width = (100 * w / sum) + "%";
@@ -115,8 +117,9 @@ export class WeightedTimeline {
     if (this.selected === state.page) return;
     this.selected = state.page;
     Array.from(this.bars.children).forEach((el, i) => {
-      (el as HTMLElement).dataset.state = i + 1 === state.page ? "current" : i + 1 < state.page ? "passed" : "upcoming";
-      el.setAttribute("aria-current", i + 1 === state.page ? "step" : "false");
+      const page = this.pages[i];
+      (el as HTMLElement).dataset.state = page === state.page ? "current" : page < state.page ? "passed" : "upcoming";
+      el.setAttribute("aria-current", page === state.page ? "step" : "false");
     });
   }
 
@@ -146,7 +149,7 @@ export class WeightedTimeline {
       if (!onMarker) this.seek(e);
       e.preventDefault();
     } else if (y >= 8 && y <= 25 && this.cumulative.length) {
-      this.actions.page(weightedPageAt(x, rect.width, this.cumulative));
+      this.actions.page(this.pages[weightedPageAt(x, rect.width, this.cumulative) - 1]);
     }
   }
 
@@ -164,7 +167,7 @@ export class WeightedTimeline {
       return;
     }
     if (onMarker) { this.preview.hide(); return; }
-    const page = weightedPageAt(x, rect.width, this.cumulative);
+    const page = this.pages[weightedPageAt(x, rect.width, this.cumulative) - 1];
     const preview = () => {
       if (!this.deck || !this.host.getClientRects().length) return;
       this.previewActive = true;

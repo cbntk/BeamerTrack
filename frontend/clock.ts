@@ -61,14 +61,16 @@ export class Clock {
 
   configure(weights: number[], total: number | null) {
     const sum = weights.reduce((s, weight) => s + weight, 0);
-    if (!weights.length || !weights.every(w => Number.isFinite(w) && w > 0) || !Number.isFinite(sum)
+    if (sum <= 0 || !weights.every(w => Number.isFinite(w) && w >= 0) || !Number.isFinite(sum)
       || (total !== null && (!Number.isFinite(total) || total <= 0))) {
       throw new RangeError("Invalid slide duration.");
     }
     this.total = total ?? sum;
-    let end = 0;
-    this.endTimes = weights.map(weight => (end += weight / sum * this.total));
-    this.endTimes[this.endTimes.length - 1] = this.total;
+    let cumulative = 0;
+    this.endTimes = weights.map(weight => {
+      cumulative += weight;
+      return this.total === sum ? cumulative : cumulative / sum * this.total;
+    });
     this.accumulated = Math.min(this.accumulated, this.total);
   }
 

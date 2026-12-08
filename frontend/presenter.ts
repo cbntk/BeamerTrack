@@ -29,6 +29,7 @@ let timeOfDay = new Intl.DateTimeFormat(languageLocale(), { hour: "2-digit", min
 let pdf: Pdf | undefined;
 let plan: Plan | undefined;
 let page = 1;
+const disabledPages = new Set<number>();
 let split = false;
 let black = false;
 let audienceOpen = false;
@@ -53,10 +54,10 @@ const primary = new PageSurface(el("current-pdf"), report);
 const next = new PageSurface(el("next-pdf"), report);
 const right = new PageSurface(el("right-notes"), report);
 
-const sidebar = createSlideSidebar(drawPage, report);
+const sidebar = createSlideSidebar(drawPage, toggleSlide, disabledPages, report);
 const annotations = createAnnotations(report);
 const media = createMedia(el("current-pdf"), report);
-const actions = { page: drawPage, seek: (seconds: number) => { clock.seek(seconds); tick(); }, error: report };
+const actions = { page: navigateTo, seek: (seconds: number) => { clock.seek(seconds); tick(); }, error: report };
 const timeline = new WeightedTimeline(el("timeline"), actions);
 const monitor = new MonitorBridge(actions);
 const preferences = createPreferences({
@@ -165,19 +166,61 @@ function project() {
   return projectionQueue;
 }
 
+function enabledPage(start: number, direction: 1 | -1) {
+  const count = plan?.pages.length ?? 0;
+  for (let candidate = start; candidate >= 1 && candidate <= count; candidate += direction) {
+    if (!disabledPages.has(candidate)) return candidate;
+  }
+}
+
+// Remote navigation uses PDF page numbers, including Home and End.
+function navigateTo(target: number) {
+  if (!plan) return;
+  const direction = target < page ? -1 : 1;
+  const candidate = Math.max(1, Math.min(target, plan.pages.length));
+  const destination = enabledPage(candidate, direction) ?? enabledPage(candidate, direction === 1 ? -1 : 1);
+  if (destination !== undefined && destination !== page) drawPage(destination);
+}
+
+function toggleSlide(number: number) {
+  if (!plan || committing) return;
+  if (!disabledPages.delete(number)) {
+    if (disabledPages.size + 1 >= plan.pages.length) return;
+    disabledPages.add(number);
+  }
+  rebuildTiming();
+  if (disabledPages.has(page)) {
+    drawPage(enabledPage(page, 1) ?? enabledPage(page, -1)!);
+  } else {
+    updateNavigation();
+    tick();
+  }
+}
+
+function updateNavigation() {
+  if (!pdf || !plan) return;
+  const following = enabledPage(page + 1, 1);
+  el("next-pdf").hidden = following === undefined;
+  el("last-slide").hidden = following !== undefined;
+  if (following !== undefined) next.show(pdf, following, split ? "left" : "full");
+  else next.clear();
+  el("next-number").textContent = following === undefined ? "–" : String(following).padStart(2, "0");
+  el<HTMLButtonElement>("previous").disabled = enabledPage(page - 1, -1) === undefined;
+  el<HTMLButtonElement>("next").disabled = following === undefined && clock.finished;
+  sidebar.update(pdf, page, split);
+}
+
 function drawPage(step: number) {
   if (!pdf || !plan) return;
-  page = Math.max(1, Math.min(step, plan.pages.length));
+  const target = Math.max(1, Math.min(step, plan.pages.length));
+  if (disabledPages.has(target)) return;
+  page = target;
   const currentPdf = pdf;
   const pageNumber = page;
   const slide = plan.pages[page - 1];
   const count = plan.pages.length;
   const crop = split ? "left" : "full";
   primary.show(pdf, page, crop);
-  el("next-pdf").hidden = page === count;
-  el("last-slide").hidden = page !== count;
-  if (page < count) next.show(pdf, page + 1, crop);
-  else next.clear();
   el("right-notes").hidden = !split;
   if (split) right.show(pdf, page, "right");
   else right.clear();
@@ -188,13 +231,10 @@ function drawPage(step: number) {
     }).catch(report);
   }
   el("current-number").textContent = String(page).padStart(2, "0");
-  el("next-number").textContent = page === count ? "–" : String(page + 1).padStart(2, "0");
   pageJump.max = String(count);
   pageJump.value = String(page);
   el("page-count").textContent = `/ ${count}`;
-  el<HTMLButtonElement>("previous").disabled = page === 1;
-  el<HTMLButtonElement>("next").disabled = page === count && clock.finished;
-  sidebar.update(pdf, page, split);
+  updateNavigation();
   annotations.show(plan.id, page, split);
   media.show(pdf, plan.id, page, split);
   tick();
@@ -203,8 +243,9 @@ function drawPage(step: number) {
 
 function rebuildTiming() {
   if (!plan || !pdf) return;
-  const weights = plan.pages.map(slide => slide.seconds);
-  clock.configure(weights, plan.totalSeconds);
+  const total = plan.totalSeconds ?? plan.pages.reduce((sum, slide) => sum + slide.seconds, 0);
+  const weights = plan.pages.map((slide, i) => disabledPages.has(i + 1) ? 0 : slide.seconds);
+  clock.configure(weights, total);
   headerTotal.value = String(Number((clock.total / 60).toFixed(2)));
   timeline.setDeck(pdf, weights, split);
   monitor.setDeck(plan.id, weights, split);
@@ -248,6 +289,7 @@ async function loadDeck(handle: DeckHandle, revision: number) {
     pdf = staged;
     staged = undefined;
     plan = { ...settings, id: handle.id, name: handle.name };
+    disabledPages.clear();
     page = 1;
     black = false;
     media.setBlack(false);
@@ -373,7 +415,8 @@ function toggleTimer() {
 
 function advance() {
   if (!plan) return;
-  if (page < plan.pages.length) drawPage(page + 1);
+  const following = enabledPage(page + 1, 1);
+  if (following !== undefined) drawPage(following);
   else {
     clock.finish();
     media.stop();
@@ -392,7 +435,7 @@ function showPlan() {
   if (!plan || !pdf) return;
   const deck = plan;
   const splitKey = "split:" + (pdf.fingerprints[0] ?? deck.name);
-  openPlanEditor(deck, clock.total, split, async changes => {
+  openPlanEditor(deck, clock.total, split, disabledPages, async changes => {
     changes.weights.forEach((value, i) => {
       deck.pages[i].seconds = value;
       deck.pages[i].notes = changes.notes[i];
@@ -413,9 +456,9 @@ async function keyboard(key: string) {
   if (!plan) return;
   switch (key.toLowerCase()) {
     case "arrowright": case "arrowdown": case "pagedown": advance(); break;
-    case "arrowleft": case "arrowup": case "pageup": drawPage(page - 1); break;
-    case "home": drawPage(1); break;
-    case "end": drawPage(plan.pages.length); break;
+    case "arrowleft": case "arrowup": case "pageup": navigateTo(page - 1); break;
+    case "home": navigateTo(1); break;
+    case "end": navigateTo(plan.pages.length); break;
     case "p": toggleTimer(); break;
     case "v": media.playOrToggle(true); break;
     case " ": if (!media.playOrToggle()) toggleTimer(); break;
@@ -444,7 +487,7 @@ el("demo").onclick = () => void choose("open_demo").catch(report);
 el("audience").onclick = () => void toggleAudience().catch(report);
 el("timer").onclick = toggleTimer;
 el("reset").onclick = resetClock;
-el("previous").onclick = () => drawPage(page - 1);
+el("previous").onclick = () => navigateTo(page - 1);
 el("next").onclick = advance;
 el("monitor").onclick = () => void monitor.toggle().catch(report);
 el("plan").onclick = showPlan;
@@ -466,7 +509,7 @@ headerTotal.onchange = () => {
 };
 pageJump.onchange = () => {
   if (Number.isInteger(pageJump.valueAsNumber)) drawPage(pageJump.valueAsNumber);
-  else pageJump.value = String(page);
+  pageJump.value = String(page);
 };
 for (const input of [headerTotal, pageJump]) {
   input.onfocus = () => input.select();

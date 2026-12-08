@@ -170,6 +170,9 @@ h1, h2, h3, p { margin: 0; }
 .sidebar-resizing, .sidebar-resizing * { cursor: col-resize !important; user-select: none; }
 #slide-list { flex: 1; position: relative; overflow: auto; overscroll-behavior: contain; padding: 7px 8px 10px; border-top: 1px solid var(--border); }
 #slide-list .thumbnail { width: 100%; margin-bottom: 8px; }
+#slide-list .thumbnail[aria-disabled="true"] { filter: grayscale(1); opacity: .48; }
+#slide-list .thumbnail[aria-disabled="true"] .thumb-label { text-decoration: line-through; }
+#slide-menu { position: fixed; right: auto; }
 #slide-list .thumbnail:last-child { margin-bottom: 0; }
 #slide-list .thumb-label { display: block; padding: 4px 8px; font: 550 11px/1.5 var(--sans); font-variant-numeric: tabular-nums; text-align: center; color: var(--muted-foreground); }
 #slide-list [aria-current="page"] .thumb-label { color: var(--primary-foreground); background: var(--primary); }

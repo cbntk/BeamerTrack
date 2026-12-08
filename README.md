@@ -34,6 +34,8 @@ To run the desktop app from the source folder after `npm ci`, use `npm start`. F
 3. Choose **Present** (F5) to start the timer and open the audience window. With two screens, the audience sees the current slide fullscreen. With one screen, the output opens in a separate window.
 4. Use the arrow keys to advance, **P** to pause the timer, **B** to black out the output, **T** to open the time monitor and **F1** for all shortcuts.
 
+To skip a slide for this presentation, right-click its thumbnail and choose **Disable slide**. The thumbnail turns gray, and its time is shared proportionally among the active slides. Right-click it again to enable it. Reopening the PDF enables all slides.
+
 The globe button opens **Languages**. Select **Deutsch** to switch the interface to German. BeamerTrack remembers your choice. The example presentation stays in English.
 
 Click a segment of the timeline to jump to a slide, or drag the marker on the lower bar to adjust the timer. The pen, eraser and laser pointer appear on the audience screen. Click a video poster to play it. Space pauses or resumes the active video.

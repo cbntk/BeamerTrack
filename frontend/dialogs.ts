@@ -15,7 +15,7 @@ interface PlanChanges {
 }
 
 export function openPlanEditor(
-  plan: Plan, duration: number, split: boolean,
+  plan: Plan, duration: number, split: boolean, disabledPages: ReadonlySet<number>,
   apply: (changes: PlanChanges) => Promise<void>, report: (error: unknown) => void,
 ) {
   const dialog = el<HTMLDialogElement>("plan-dialog");
@@ -60,8 +60,10 @@ export function openPlanEditor(
 
   function preview() {
     const { weights, sum, automatic, seconds } = draft();
+    const enabledSum = weights.reduce((sum, weight, i) => sum + (disabledPages.has(i + 1) ? 0 : weight), 0);
     Array.from(rows.rows).forEach((row, i) => {
-      row.cells[2].textContent = sum && seconds && weights[i] ? formatTime(Math.round(weights[i] / sum * seconds)) : "–";
+      row.cells[2].textContent = enabledSum && seconds && weights[i] && !disabledPages.has(i + 1)
+        ? formatTime(Math.round(weights[i] / enabledSum * seconds)) : "–";
     });
     if (automatic && sum > 0) {
       automaticValue = editableDuration(sum);

@@ -75,6 +75,9 @@ export const layout = `
   <aside class="panel slides-sidebar" id="slides-sidebar" aria-labelledby="slides-heading">
     <div class="panel-heading"><h2 id="slides-heading">${icon("slides")}Slides</h2><span id="slide-total" class="counter"></span></div>
     <nav id="slide-list" aria-label="Slide overview"></nav>
+    <div id="slide-menu" class="toolbar-popover" role="menu" aria-label="Slide actions" tabindex="-1" hidden>
+      <button type="button" role="menuitem"></button>
+    </div>
   </aside>
   <div id="sidebar-resizer" role="separator" aria-controls="slides-sidebar" aria-label="Slide sidebar width" aria-orientation="vertical" tabindex="0"></div>
   <div class="workspace-main">
