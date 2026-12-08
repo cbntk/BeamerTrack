@@ -97,6 +97,7 @@ export class WeightedTimeline {
       const w = weights[number - 1];
       const button = document.createElement("button");
       button.type = "button";
+      button.dataset.slide = String(number);
       button.style.width = (100 * w / sum) + "%";
       button.setAttribute("aria-label", tr("Slide {page}", { page: number }));
       button.onclick = event => { if (!event.detail) this.actions.page(number); };

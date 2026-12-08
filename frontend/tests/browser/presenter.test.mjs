@@ -36,10 +36,13 @@ async function openDemo(t) {
           case "list_languages": return [german, { code: "en", name: "English", translations: {} }];
           case "open_demo": return { id: "demo", name: "demo.pdf" };
           case "page_media": return [];
-          case "save_plan": window.savedNotes = args.pages.map(p => p.notes); return;
+          case "save_plan":
+            window.savedNotes = args.pages.map(p => p.notes);
+            window.savedPlan = structuredClone(args);
+            return { location: "btrack" };
           case "eject_deck": window.ejected = args.id; return;
           case "get_pdf": return Uint8Array.from(atob(pdf), char => char.charCodeAt(0)).buffer;
-          case "activate_deck": return { pages, latexPages: pages, totalSeconds: null, warnings: [], source: "LaTeX schedule" };
+          case "activate_deck": return { pages: structuredClone(window.savedPlan?.pages ?? pages), latexPages: structuredClone(pages), totalSeconds: window.savedPlan?.totalSeconds ?? null, warnings: [], source: "LaTeX schedule" };
           default: return null;
         }
       },
@@ -69,7 +72,7 @@ test("presenter controls work together on the bundled PDF", { timeout: 45_000 },
   await page.click("#plan");
   await page.locator("#plan-rows textarea").nth(1).fill("Another note");
   await page.click("#restore-latex");
-  await page.click("#plan-form [type=submit]");
+  await page.keyboard.press("Escape");
   assert.equal(await page.inputValue("#notes"), plan[1].notes);
   assert.equal(await page.textContent("#budget"), "02:00");
 
@@ -124,7 +127,7 @@ test("presenter controls work together on the bundled PDF", { timeout: 45_000 },
 test("slides can be skipped and restored during a timed presentation", { timeout: 45_000 }, async t => {
   const { page, errors } = await openDemo(t);
   const thumb = number => page.locator("#slide-list button").nth(number - 1);
-  const menuItem = page.locator("#slide-menu button");
+  const menuItem = page.locator("#slide-toggle");
   const segments = page.locator(".timeline-pages button");
   async function toggle(number, label) {
     // aria-disabled prevents selecting the slide, but its context menu remains available.
@@ -184,7 +187,39 @@ test("slides can be skipped and restored during a timed presentation", { timeout
   await page.click("#eject");
   await page.click("#demo");
   await page.waitForSelector("#slide-list canvas");
-  assert.equal(await segments.count(), 6);
+  assert.equal(await segments.count(), 1);
+  assert.equal(await page.inputValue("#page-jump"), "5");
+  assert.deepEqual(errors, []);
+});
+
+test("stage, sidebar and timeline edit the selected PDF page and restore its LaTeX values", async t => {
+  const { page, plan, errors } = await openDemo(t);
+  await page.locator(".stage-well").click({ button: "right" });
+  await page.click("#slide-time");
+  await page.fill("#quick-time input", "40");
+  await page.press("#quick-time input", "Enter");
+  assert.equal(await page.textContent("#budget"), "00:40");
+  await page.locator(".timeline-pages [data-slide='3']").click({ button: "right" });
+  await page.click("#slide-note");
+  await page.fill("#quick-note textarea", "Discuss the result");
+  await page.keyboard.press("Escape");
   assert.equal(await page.inputValue("#page-jump"), "1");
+  await page.locator("#slide-list [data-slide='3']").click({ button: "right" });
+  await page.click("#slide-toggle");
+  await page.waitForFunction(() => window.savedPlan?.pages[2].disabled === true);
+  assert.equal(await page.evaluate(() => window.savedPlan.pages[2].notes), "Discuss the result");
+
+  await page.click("#plan");
+  const row = page.locator("#plan-rows tr").first();
+  await row.getByRole("button", { name: "10", exact: true }).click();
+  assert.equal(await row.locator("input[type=text]").inputValue(), "10");
+  const third = page.locator("#plan-rows tr").nth(2);
+  assert.equal(await third.locator("textarea").inputValue(), "Discuss the result");
+  await third.locator("summary").click();
+  await third.getByRole("button", { name: "Restore original note" }).click();
+  assert.equal(await third.locator("textarea").inputValue(), plan[2].notes);
+  await page.click("#restore-latex");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".timeline-pages button").count(), 6);
   assert.deepEqual(errors, []);
 });

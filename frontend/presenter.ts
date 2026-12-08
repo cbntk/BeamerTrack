@@ -10,6 +10,7 @@ import { initTheme, resetTheme } from "./theme";
 
 import { createMedia } from "./media";
 import { createAnnotations } from "./annotations";
+import { createSlideMenu } from "./slide-menu";
 import { createSlideSidebar } from "./sidebar";
 import { WeightedTimeline } from "./timeline";
 import { MonitorBridge } from "./monitor-bridge";
@@ -54,7 +55,8 @@ const primary = new PageSurface(el("current-pdf"), report);
 const next = new PageSurface(el("next-pdf"), report);
 const right = new PageSurface(el("right-notes"), report);
 
-const sidebar = createSlideSidebar(drawPage, toggleSlide, disabledPages, report);
+const sidebar = createSlideSidebar(drawPage, disabledPages, report);
+const slideMenu = createSlideMenu(() => committing ? undefined : plan, toggleSlide, changeTime, changeNote);
 const annotations = createAnnotations(report);
 const media = createMedia(el("current-pdf"), report);
 const actions = { page: navigateTo, seek: (seconds: number) => { clock.seek(seconds); tick(); }, error: report };
@@ -119,21 +121,39 @@ function tick() {
   monitor.update(s);
 }
 
+function saveStatus(label: string) {
+  const value = tr(label);
+  for (const id of ["save-status", "plan-save-status", "quick-save-status"]) el(id).textContent = value;
+}
+
 function save() {
   clearTimeout(saveTimeout);
   const run = async () => {
     if (!plan || writtenRevision === editRevision) return;
     const updated = editRevision;
     const id = plan.id;
-    el("save-status").textContent = tr("Saving …");
+    saveStatus("Saving …");
     try {
-      await invoke("save_plan", { id, pages: plan.pages.map(p => ({ ...p })), totalSeconds: plan.totalSeconds });
+      const result = await invoke<{ location: string; refreshed?: Plan }>("save_plan", { id, pages: plan.pages.map(p => ({ ...p })), totalSeconds: plan.totalSeconds });
       if (plan.id === id) {
         writtenRevision = updated;
-        if (updated === editRevision) el("save-status").textContent = tr("Saved");
+        if (result?.refreshed) {
+          planDialog.close();
+          slideMenu.close();
+          Object.assign(plan, result.refreshed);
+          writtenRevision = editRevision;
+          refreshSchedule();
+          drawPage(page);
+          message(tr("The .btrack changed on disk. Its latest schedule has been loaded."));
+        }
+        const label = result?.location === "readonly" ? "The .btrack is read-only. Changes are saved locally."
+          : result?.location === "reopen" ? "The .btrack no longer matches this PDF. Reopen the presentation."
+          : result?.location === "btrack" ? "Saved to .btrack" : "Saved locally";
+        if (result?.location === "reopen" || result?.location === "readonly") message(tr(label));
+        if (writtenRevision === editRevision) saveStatus(label);
       }
     } catch (error) {
-      el("save-status").textContent = tr("Save failed");
+      saveStatus("Save failed");
       throw error;
     }
   };
@@ -143,15 +163,15 @@ function save() {
 
 async function exportPlan() {
   if (!plan || committing) return;
-  const data = { id: plan.id, pages: plan.pages.map(p => ({ ...p })), totalSeconds: plan.totalSeconds };
   await save();
+  const data = { id: plan.id, pages: plan.pages.map(p => ({ ...p })), totalSeconds: plan.totalSeconds };
   const path = await invoke<string | null>("export_plan", { ...data, dialogTitle: tr("Save schedule") });
   if (path) message(tr("Saved schedule and notes: {path}", { path }));
 }
 
 function edited() {
   editRevision++;
-  el("save-status").textContent = tr("Modified");
+  saveStatus("Modified");
   clearTimeout(saveTimeout);
   saveTimeout = setTimeout(() => void save().catch(report), 450);
 }
@@ -184,17 +204,41 @@ function navigateTo(target: number) {
 
 function toggleSlide(number: number) {
   if (!plan || committing) return;
-  if (!disabledPages.delete(number)) {
-    if (disabledPages.size + 1 >= plan.pages.length) return;
-    disabledPages.add(number);
+  const slide = plan.pages[number - 1];
+  if (!slide.disabled && disabledPages.size + 1 >= plan.pages.length) return;
+  slide.disabled = !slide.disabled;
+  refreshSchedule();
+  edited();
+}
+
+function changeTime(number: number, seconds: number) {
+  if (!plan || plan.pages[number - 1].seconds === seconds) return;
+  plan.pages[number - 1].seconds = seconds;
+  rebuildTiming();
+  tick();
+  edited();
+}
+
+function changeNote(number: number, value: string | null) {
+  if (!plan) return;
+  plan.pages[number - 1].notes = value;
+  if (page === number) notes.value = value ?? "";
+  edited();
+}
+
+function refreshSchedule() {
+  if (!plan) return;
+  disabledPages.clear();
+  plan.pages.forEach((s, i) => { if (s.disabled) disabledPages.add(i + 1); });
+  if (disabledPages.size === plan.pages.length) {
+    disabledPages.delete(1);
+    plan.pages[0].disabled = false;
+    message(tr("All slides are disabled. Slide 1 is active for this presentation."));
   }
   rebuildTiming();
-  if (disabledPages.has(page)) {
-    drawPage(enabledPage(page, 1) ?? enabledPage(page, -1)!);
-  } else {
-    updateNavigation();
-    tick();
-  }
+  sidebar.refreshDisabled();
+  if (disabledPages.has(page)) drawPage(enabledPage(page, 1) ?? enabledPage(page, -1)!);
+  else { updateNavigation(); tick(); }
 }
 
 function updateNavigation() {
@@ -215,6 +259,7 @@ function drawPage(step: number) {
   const target = Math.max(1, Math.min(step, plan.pages.length));
   if (disabledPages.has(target)) return;
   page = target;
+  document.querySelector<HTMLElement>(".stage-well")!.dataset.slide = String(page);
   const currentPdf = pdf;
   const pageNumber = page;
   const slide = plan.pages[page - 1];
@@ -227,7 +272,7 @@ function drawPage(step: number) {
   notes.value = slide.notes ?? "";
   if (slide.notes === null) {
     void annotationNotes(pdf, page).then(value => {
-      if (currentPdf === pdf && pageNumber === page && slide.notes === null) notes.value = value;
+      if (currentPdf === pdf && pageNumber === page && plan?.pages[page - 1] === slide && slide.notes === null) notes.value = value;
     }).catch(report);
   }
   el("current-number").textContent = String(page).padStart(2, "0");
@@ -243,7 +288,9 @@ function drawPage(step: number) {
 
 function rebuildTiming() {
   if (!plan || !pdf) return;
-  const total = plan.totalSeconds ?? plan.pages.reduce((sum, slide) => sum + slide.seconds, 0);
+  const originals = plan.latexPages;
+  const automatic = plan.pages.reduce((sum, slide, i) => sum + (originals?.[i].disabled ? 0 : slide.seconds), 0);
+  const total = plan.totalSeconds ?? (automatic || plan.pages[0].seconds);
   const weights = plan.pages.map((slide, i) => disabledPages.has(i + 1) ? 0 : slide.seconds);
   clock.configure(weights, total);
   headerTotal.value = String(Number((clock.total / 60).toFixed(2)));
@@ -282,6 +329,7 @@ async function loadDeck(handle: DeckHandle, revision: number) {
     committing = true;
     document.querySelector<HTMLElement>(".top-actions")!.inert = true;
     planDialog.close();
+    slideMenu.close();
     el("workspace").inert = true;
     await save();
     const settings = await invoke<Plan>("activate_deck", { id: handle.id, pageCount: staged.numPages });
@@ -303,13 +351,14 @@ async function loadDeck(handle: DeckHandle, revision: number) {
     const title = info?.Title?.trim() || handle.name.replace(/\.pdf$/i, "");
     el("deck-title").textContent = title;
     document.title = title + " · BeamerTrack";
-    el("save-status").textContent = "";
+    saveStatus("");
     el("message").hidden = true;
-    rebuildTiming();
+    refreshSchedule();
     headerTotal.disabled = el<HTMLButtonElement>("eject").disabled = false;
     el<HTMLButtonElement>("audience").disabled = el<HTMLButtonElement>("plan").disabled = false;
-    drawPage(1);
+    drawPage(enabledPage(1, 1)!);
     if (previous) void previous.loadingTask.destroy().catch(report);
+    if (settings.legacyPlan) message(tr("Previous local edits are available in Schedule."));
     if (settings.warnings.length) message(settings.warnings.map(warning => tr(warning)).join(" "));
   } finally {
     committing = false;
@@ -346,12 +395,13 @@ function ejectDeck() {
       annotations.collapse();
       annotations.show(null, 1, false);
       for (const surface of [primary, next, right]) surface.clear();
+      slideMenu.close();
       sidebar.clear();
       timeline.setDeck(null, [], false);
       monitor.setDeck(null, [], false);
       editRevision = writtenRevision = 0;
       notes.value = "";
-      el("save-status").textContent = "";
+      saveStatus("");
       el("file-name").textContent = tr("No PDF open");
       el("deck-title").textContent = "";
       document.title = "BeamerTrack";
@@ -435,19 +485,26 @@ function showPlan() {
   if (!plan || !pdf) return;
   const deck = plan;
   const splitKey = "split:" + (pdf.fingerprints[0] ?? deck.name);
-  openPlanEditor(deck, clock.total, split, disabledPages, async changes => {
-    changes.weights.forEach((value, i) => {
-      deck.pages[i].seconds = value;
-      deck.pages[i].notes = changes.notes[i];
-    });
-    deck.totalSeconds = changes.totalSeconds;
-    split = changes.split;
-    localStorage.setItem(splitKey, String(split));
-    edited();
-    rebuildTiming();
+  function replaceSchedule(values: typeof deck.pages, total: number | null) {
+    deck.pages = values.map(p => ({ ...p }));
+    deck.totalSeconds = total;
+    deck.legacyPlan = null;
+    refreshSchedule();
     drawPage(page);
-    await save();
-  }, report);
+    edited();
+  }
+  openPlanEditor(deck, split, {
+    total: () => clock.total, time: changeTime, note: changeNote, toggle: toggleSlide,
+    setTotal: value => { deck.totalSeconds = value; rebuildTiming(); tick(); edited(); },
+    setSplit: value => {
+      split = value;
+      localStorage.setItem(splitKey, String(split));
+      rebuildTiming();
+      drawPage(page);
+    },
+    restore: () => { if (deck.latexPages) replaceSchedule(deck.latexPages, null); },
+    importEdits: () => { if (deck.legacyPlan) replaceSchedule(deck.legacyPlan.pages, deck.legacyPlan.totalSeconds); },
+  });
 }
 
 async function keyboard(key: string) {
@@ -547,6 +604,7 @@ async function startNative() {
     listen<string>("audience-key", e => void keyboard(e.payload).catch(report)),
     listen<string>("audience-error", e => report(e.payload)),
     getCurrentWindow().onCloseRequested(async event => {
+      (document.activeElement as HTMLElement | null)?.blur();
       try { await save(); }
       catch (error) { event.preventDefault(); report(error); }
     }),

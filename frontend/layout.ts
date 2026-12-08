@@ -75,9 +75,6 @@ export const layout = `
   <aside class="panel slides-sidebar" id="slides-sidebar" aria-labelledby="slides-heading">
     <div class="panel-heading"><h2 id="slides-heading">${icon("slides")}Slides</h2><span id="slide-total" class="counter"></span></div>
     <nav id="slide-list" aria-label="Slide overview"></nav>
-    <div id="slide-menu" class="toolbar-popover" role="menu" aria-label="Slide actions" tabindex="-1" hidden>
-      <button type="button" role="menuitem"></button>
-    </div>
   </aside>
   <div id="sidebar-resizer" role="separator" aria-controls="slides-sidebar" aria-label="Slide sidebar width" aria-orientation="vertical" tabindex="0"></div>
   <div class="workspace-main">
@@ -86,7 +83,7 @@ export const layout = `
       <button id="overview" class="icon-button" aria-controls="slides-sidebar" aria-expanded="true" aria-label="Show / hide slide sidebar · G" title="Show / hide slide sidebar · G">${icon("prev")}</button>
       <h2>Current slide</h2><div id="annotation-tools"></div><span id="current-number" class="counter"></span>${iconButton("expand-stage","expand","Expand / collapse slide view")}
     </div>
-      <div class="stage-well"><div id="current-pdf" class="canvas-host"></div></div>
+      <div class="stage-well" tabindex="0" aria-haspopup="menu"><div id="current-pdf" class="canvas-host"></div></div>
       <div class="stage-controls"><span id="deck-title" class="stage-title"></span><div class="grow"></div>
         ${iconButton("previous","prev","Previous slide (←)")}<input id="page-jump" type="number" min="1" value="1" aria-label="Go directly to a PDF page" title="Go directly to a PDF page"><span id="page-count" class="nav-count"></span>${iconButton("next","next","Next slide (→)")}
       </div>
@@ -120,17 +117,27 @@ export const layout = `
   </section>
   </div>
 </section>
+<div id="slide-menu" class="toolbar-popover" role="menu" aria-label="Slide actions" tabindex="-1" hidden>
+  <button id="slide-toggle" type="button" role="menuitem"></button>
+  <button id="slide-time" type="button" role="menuitem">Change time</button>
+  <button id="slide-note" type="button" role="menuitem">Edit note</button>
+</div>
+<dialog id="slide-edit" aria-labelledby="slide-edit-title"><div class="dialog-heading"><h2 id="slide-edit-title"></h2>${closeButton()}</div>
+ <div class="pref-content"><label class="field" id="quick-time">Weight (seconds or MM:SS)<input type="text"></label>
+ <label class="field" id="quick-note">Notes<textarea rows="5"></textarea></label>
+ <small id="quick-save-status" class="save-status"></small><small id="quick-error" role="status"></small></div></dialog>
 <div id="message" class="message" role="status" hidden><span></span>${iconButton("dismiss","close","Dismiss message")}</div>
 <dialog id="plan-dialog" aria-labelledby="plan-title" aria-describedby="plan-description"><div class="dialog-heading" data-slot="dialog-header"><div><h2 id="plan-title">Schedule</h2><small id="plan-source"></small></div>${closeButton()}</div>
  <form id="plan-form"><div class="plan-settings" data-slot="field-group"><label class="field" data-slot="field">Total duration <input id="total" type="text" required placeholder="MM:SS"></label>
  <label class="check"><input id="split" type="checkbox"> Beamer notes on the right half of each page</label></div>
  <p class="form-hint" id="plan-description">The total duration is distributed in proportion to slide weights. Enter seconds or MM:SS.</p>
- <div class="table-wrap"><table><thead><tr><th>Slide</th><th>Weight</th><th>Planned time</th><th>Notes</th></tr></thead><tbody id="plan-rows"></tbody></table></div>
- <div class="dialog-actions" data-slot="dialog-footer"><button type="button" id="restore-latex" hidden>Use LaTeX values</button><span id="plan-error" role="alert"></span><button type="button" class="close-dialog">Cancel</button><button class="primary" type="submit">Apply</button></div></form></dialog>
+ <div class="table-wrap"><table><thead><tr><th>Slide</th><th>Weight</th><th>Planned time</th><th>Original weight</th><th>Enabled</th><th>Notes</th></tr></thead><tbody id="plan-rows"></tbody></table></div>
+ <div class="dialog-actions" data-slot="dialog-footer"><button type="button" id="restore-latex" hidden>Reset schedule and notes to LaTeX values</button><button type="button" id="import-edits" hidden>Import previous local edits</button><small id="plan-save-status" class="save-status"></small><span id="plan-error" role="alert"></span></div></form></dialog>
 <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading" data-slot="dialog-header"><h2 id="help-title">Help</h2>${closeButton()}</div>
  <div class="help-content"><h3>Notes and timing from LaTeX</h3><p>The package <code>beamertrack.sty</code> belongs alongside the TeX file. Load it with <code>\\usepackage{beamertrack}</code>. After compiling, keep the <code>.btrack</code> file next to the PDF.</p>
  <p>In a frame, <code>\\btnote{My note}</code> sets the speaker note. <code>\\btplaytime{01:30}</code> gives the entire frame 90 seconds.</p>
  <dl class="latex-commands">
+   <dt><code>\\btbackup</code></dt><dd>Start this frame with all its overlays disabled.</dd>
    <dt><code>\\btlinkedvideo[width=.7\\linewidth]{poster.jpg}{film.mp4}</code></dt><dd>Links to a video file next to the PDF.</dd>
    <dt><code>\\btembeddedvideo[width=.7\\linewidth]{poster.jpg}{film.mp4}</code></dt><dd>Embeds the video in the PDF at compile time.</dd>
    <dt><code>\\btanimation[autoplay,loop]{6}{…}</code></dt><dd>Displays the supplied animation frames at six frames per second.</dd>
