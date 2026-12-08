@@ -69,6 +69,20 @@ test("the webview context menu is suppressed in every window", async t => {
 
 test("presenter controls work together on the bundled PDF", { timeout: 45_000 }, async t => {
   const { page, plan, errors } = await openDemo(t);
+  const theme = page.locator("#theme-control");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+  const systemIcon = await theme.innerHTML();
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
+  assert.equal(await theme.innerHTML(), systemIcon);
+  await theme.click();
+  const darkIcon = await theme.innerHTML();
+  await theme.click();
+  const lightIcon = await theme.innerHTML();
+  await theme.click();
+  assert.equal(new Set([systemIcon, darkIcon, lightIcon]).size, 3);
+  assert.equal(await theme.innerHTML(), systemIcon);
   await page.click("#overview");
   assert.equal(await page.locator("#slides-sidebar").isVisible(), false);
   await page.click("#overview");
