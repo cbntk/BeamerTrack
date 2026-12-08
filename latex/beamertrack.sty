@@ -11,6 +11,8 @@
 \makeatletter
 \@ifclassloaded{beamer}{}{\PackageError{beamertrack}{This package requires beamer}{Use documentclass beamer.}}
 \def\bt@default{60}
+\def\bt@disabled{false}
+\newcommand{\btbackup}{\gdef\bt@disabled{true}}
 \global\let\bt@seconds\bt@default
 \ExplSyntaxOn
 \msg_new:nnn {beamertrack} {invalid-time}
@@ -59,7 +61,7 @@
   \fi
 }
 % Reset BEFORE frame options are read, including fragile frames and \frame{...}.
-\pretocmd{\beamer@@@@frame}{\global\let\bt@seconds\bt@default}{}{%
+\pretocmd{\beamer@@@@frame}{\global\let\bt@seconds\bt@default\gdef\bt@disabled{false}}{}{%
   \PackageError{beamertrack}{Could not hook beamer frames}{Please report your beamer version.}}
 \define@key{beamerframe}{bt}{\BeamerTrackTime{#1}}
 % Capture Beamer's already overlay-filtered notes before each slide is shipped.
@@ -85,7 +87,7 @@
 % One entry per slide, also when pgfpages combines slide + notes on one PDF page.
 \def\bt@writeentry{%
   \global\advance\bt@page by1\relax
-  \immediate\write\bt@file{{"page":\the\bt@page,"frame":"\the\beamer@zoomframecount","seconds":\bt@seconds,"notes_tex_hex":"\bt@noteshex"}}%
+  \immediate\write\bt@file{{"page":\the\bt@page,"frame":"\the\beamer@zoomframecount","seconds":\bt@seconds,"disabled":\bt@disabled,"notes_tex_hex":"\bt@noteshex"}}%
 }
 \AtEndDocument{\immediate\closeout\bt@file}
 % Linked video; compatible with Beamer's multimedia package and existing PDFs.

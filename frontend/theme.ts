@@ -6,7 +6,7 @@ const modes = ["system", "dark", "light"] as const;
 type ThemePreference = typeof modes[number];
 const storageKey = "beamertrack.theme";
 const labels = { system: "System", dark: "Dark", light: "Light" };
-const symbols = { dark: "moon", light: "sun" } as const;
+const symbols = { system: "system", dark: "moon", light: "sun" } as const;
 let mode: ThemePreference = "system";
 
 function applyTheme() {
@@ -17,7 +17,7 @@ function applyTheme() {
   const label = tr("Theme: {title} · Click to change", { title: tr(labels[mode]) });
   control.title = label;
   control.setAttribute("aria-label", label);
-  control.innerHTML = icon(symbols[effective]);
+  control.innerHTML = icon(symbols[mode]);
 }
 
 function setTheme(next: ThemePreference) {

@@ -34,11 +34,15 @@ To run the desktop app from the source folder after `npm ci`, use `npm start`. F
 3. Choose **Present** (F5) to start the timer and open the audience window. With two screens, the audience sees the current slide fullscreen. With one screen, the output opens in a separate window.
 4. Use the arrow keys to advance, **P** to pause the timer, **B** to black out the output, **T** to open the time monitor and **F1** for all shortcuts.
 
+Right-click the current slide, a thumbnail or a slide segment on the timeline to enable or disable that page, change its time weight, or edit its speaker note. Disabled pages stay gray in the sidebar. Toggling them keeps the total talk duration fixed. In **Schedule**, edits save automatically. Click an original weight to restore it, or expand **Original note** to restore a single note.
+
 The globe button opens **Languages**. Select **Deutsch** to switch the interface to German. BeamerTrack remembers your choice. The example presentation stays in English.
 
 Click a segment of the timeline to jump to a slide, or drag the marker on the lower bar to adjust the timer. The pen, eraser and laser pointer appear on the audience screen. Click a video poster to play it. Space pauses or resumes the active video.
 
-BeamerTrack saves notes and timing changes locally for each PDF. To take them to another computer, use **Ctrl+S** and copy the resulting `.beamertrack.json` alongside the PDF. For PDFs with Beamer notes on the right, enable the split-page option in **Schedule**.
+When a matching writable `.btrack` sits beside the PDF, BeamerTrack saves changed weights, enabled states, notes and the total duration directly in that file. Copy the PDF and its `.btrack` together to take the edited talk to another computer. Each page keeps its compiled values and an optional `app_override`. **Reset schedule and notes to LaTeX values** removes those changes. Compiling again also regenerates the file. The audience sees only the slides, while anyone receiving the `.btrack` can read its notes.
+
+For PDFs without a schedule, the built-in example, or a read-only schedule, BeamerTrack saves changes locally. **Ctrl+S** exports a portable `.beamertrack.json`. If an older local schedule is available, **Import previous local edits** in **Schedule** lets you copy its values and notes into the `.btrack`. For PDFs with Beamer notes on the right, enable the split-page option in **Schedule**.
 
 ## Add timing, notes and media with LaTeX
 
@@ -63,6 +67,9 @@ Compile the talk and keep the generated `.btrack` file next to the PDF. The exam
 
 | Command | Use |
 | --- | --- |
+| `\btnote{Explain the result.}` | Add a speaker note. Use `\btnote<2>{...}` for the second overlay only. |
+| `\btplaytime{01:30}` | Give the frame 90 seconds of speaking time, shared across its overlays. |
+| `\btbackup` | Keep the frame in the PDF and start with all its overlays disabled in BeamerTrack. |
 | `\btlinkedvideo[width=.7\linewidth]{poster.jpg}{clip.mp4}` | Link a video. Share the clip at the same path relative to the PDF. |
 | `\btembeddedvideo[width=.7\linewidth]{poster.jpg}{clip.mp4}` | Embed a video with pdfLaTeX or LuaLaTeX. |
 | `\btanimation[autoplay,loop]{2}{\fbox{A}\newframe\fbox{B}}` | Play two frames per second with the LaTeX package `animate`. Compile twice. |

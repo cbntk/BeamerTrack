@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: 0BSD
+pub(crate) mod btrack;
 pub(crate) mod portable;
 
 use crate::notes::{decode_hex, extract_playtime, plain_tex};
@@ -11,6 +12,8 @@ use tempfile::NamedTempFile;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct Page {
+    #[serde(default)]
+    pub disabled: bool,
     pub seconds: f64,
     pub notes: Option<String>,
 }
@@ -36,6 +39,8 @@ fn check_seconds(n: f64) -> Result<(), String> {
 
 #[derive(Deserialize)]
 struct Entry {
+    #[serde(default)]
+    disabled: bool,
     page: usize,
     frame: Frame,
     seconds: f64,
@@ -53,6 +58,7 @@ enum Frame {
 #[derive(Default)]
 struct FrameTiming {
     overlays: usize,
+    disabled: bool,
     time: Option<f64>,
     conflict: bool,
 }
@@ -90,6 +96,7 @@ fn beamer_plan(source: &str, count: usize) -> Result<Vec<PageWithFrame>, String>
         };
         pages.push(PageWithFrame {
             page: Page {
+                disabled: row.disabled,
                 seconds: row.seconds,
                 notes,
             },
@@ -126,6 +133,7 @@ fn import_beamer(source: &str, count: usize) -> Result<(Vec<Page>, Vec<String>),
         );
         let frame = frames.entry(&row.frame).or_default();
         frame.overlays += 1;
+        frame.disabled |= row.page.disabled;
         if let Some(time) = row.time {
             frame.conflict |= frame.time.is_some_and(|earlier| earlier != time);
             frame.time = Some(time);
@@ -143,6 +151,7 @@ fn import_beamer(source: &str, count: usize) -> Result<(Vec<Page>, Vec<String>),
         let seconds = budget.unwrap_or(row.page.seconds) / frame.overlays as f64;
         check_seconds(seconds)?;
         pages.push(Page {
+            disabled: frame.disabled,
             seconds,
             notes: row.page.notes.clone(),
         });
@@ -153,6 +162,8 @@ fn import_beamer(source: &str, count: usize) -> Result<(Vec<Page>, Vec<String>),
 
 #[derive(Deserialize, Serialize)]
 struct Overrides {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    btrack_source: Option<String>,
     #[serde(default = "one")]
     version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -176,6 +187,8 @@ struct Override {
     notes: Option<String>,
     #[serde(default)]
     override_seconds: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    disabled: Option<bool>,
     #[serde(default)]
     override_notes: bool,
 }
@@ -209,6 +222,10 @@ fn apply_overrides(plan: &mut Plan, source: &str, private: bool) -> Result<bool,
                 page.seconds = n;
                 changed = true;
             }
+        }
+        if let Some(disabled) = row.disabled {
+            page.disabled = disabled;
+            changed = true;
         }
         if row.override_notes || (!private && !has_latex_notes && row.notes.is_some()) {
             page.notes = row.notes;
@@ -250,6 +267,7 @@ pub(crate) fn authored(count: usize, sidecar: Sidecar) -> Plan {
         has_latex: false,
         pages: vec![
             Page {
+                disabled: false,
                 seconds: 60.0,
                 notes: None
             };
@@ -330,12 +348,22 @@ pub fn save(
     pages: &[Page],
     total: Option<f64>,
 ) -> Result<(), String> {
+    save_local(path, baseline, pages, total, None)
+}
+
+pub(crate) fn save_local(
+    path: &Path,
+    baseline: &Plan,
+    pages: &[Page],
+    total: Option<f64>,
+    btrack_source: Option<String>,
+) -> Result<(), String> {
     validate(baseline, pages, total)?;
     let mut slides = Vec::new();
     for (index, (page, base)) in pages.iter().zip(&baseline.pages).enumerate() {
         let override_seconds = page.seconds != base.seconds;
         let override_notes = page.notes != base.notes;
-        if override_seconds || override_notes {
+        if override_seconds || override_notes || page.disabled != base.disabled {
             slides.push(Override {
                 page: index + 1,
                 seconds: override_seconds.then_some(page.seconds),
@@ -344,12 +372,14 @@ pub fn save(
                 } else {
                     None
                 },
+                disabled: (page.disabled != base.disabled).then_some(page.disabled),
                 override_seconds,
                 override_notes,
             });
         }
     }
     let data = Overrides {
+        btrack_source,
         version: 1,
         page_count: Some(pages.len()),
         slides,

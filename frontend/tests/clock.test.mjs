@@ -20,6 +20,23 @@ test("one-based slide windows scale with the total and close exactly at its end"
   assert.equal(clock.window(3).end, 10);
 });
 
+test("skipping a five-minute slide preserves a running 25-minute schedule", t => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const clock = new Clock();
+  clock.configure([600, 300, 600], null);
+  clock.start();
+  now += 90_000;
+  clock.configure([600, 0, 600], clock.total);
+  assert.deepEqual(clock.window(1), { start: 0, end: 750 });
+  assert.deepEqual(clock.window(2), { start: 750, end: 750 });
+  assert.deepEqual(clock.window(3), { start: 750, end: 1500 });
+  assert.equal(clock.elapsed(), 90);
+  assert.ok(clock.running);
+  clock.configure([600, 300, 600], clock.total);
+  assert.deepEqual(clock.window(2), { start: 600, end: 900 });
+});
+
 test("pause preserves elapsed time while wall-clock changes shift the planned end", t => {
   let monotonic = 100;
   let wall = 100000;

@@ -7,7 +7,10 @@ const defaultWidth = 238;
 const widthKey = "beamertrack.sidebar.width";
 const expandedKey = "beamertrack.sidebar.expanded";
 
-export function createSlideSidebar(selectPage: (page: number) => void, report: (error: unknown) => void) {
+export function createSlideSidebar(
+  selectPage: (page: number) => void,
+  disabledPages: ReadonlySet<number>, report: (error: unknown) => void,
+) {
   const workspace = el("workspace");
   const sidebar = el("slides-sidebar");
   const list = el("slide-list");
@@ -146,7 +149,10 @@ export function createSlideSidebar(selectPage: (page: number) => void, report: (
       label.className = "thumb-label";
       label.textContent = number + " / " + pdf.numPages;
       button.append(host, label);
-      button.onclick = () => selectPage(number);
+      button.setAttribute("aria-haspopup", "menu");
+      button.setAttribute("aria-disabled", String(disabledPages.has(number)));
+      button.onclick = () => { if (!disabledPages.has(number)) selectPage(number); };
+      button.dataset.slide = String(number);
       observer!.observe(host);
       return button;
     });
@@ -157,6 +163,9 @@ export function createSlideSidebar(selectPage: (page: number) => void, report: (
   return {
     toggle,
     clear,
+    refreshDisabled() {
+      Array.from(list.children).forEach((button, i) => button.setAttribute("aria-disabled", String(disabledPages.has(i + 1))));
+    },
     reset() {
       width = defaultWidth;
       expanded = true;

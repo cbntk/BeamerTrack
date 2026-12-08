@@ -10,6 +10,7 @@ import { initTheme, resetTheme } from "./theme";
 
 import { createMedia } from "./media";
 import { createAnnotations } from "./annotations";
+import { createSlideMenu } from "./slide-menu";
 import { createSlideSidebar } from "./sidebar";
 import { WeightedTimeline } from "./timeline";
 import { MonitorBridge } from "./monitor-bridge";
@@ -29,6 +30,7 @@ let timeOfDay = new Intl.DateTimeFormat(languageLocale(), { hour: "2-digit", min
 let pdf: Pdf | undefined;
 let plan: Plan | undefined;
 let page = 1;
+const disabledPages = new Set<number>();
 let split = false;
 let black = false;
 let audienceOpen = false;
@@ -53,10 +55,11 @@ const primary = new PageSurface(el("current-pdf"), report);
 const next = new PageSurface(el("next-pdf"), report);
 const right = new PageSurface(el("right-notes"), report);
 
-const sidebar = createSlideSidebar(drawPage, report);
+const sidebar = createSlideSidebar(drawPage, disabledPages, report);
+const slideMenu = createSlideMenu(() => committing ? undefined : plan, toggleSlide, changeTime, changeNote);
 const annotations = createAnnotations(report);
 const media = createMedia(el("current-pdf"), report);
-const actions = { page: drawPage, seek: (seconds: number) => { clock.seek(seconds); tick(); }, error: report };
+const actions = { page: navigateTo, seek: (seconds: number) => { clock.seek(seconds); tick(); }, error: report };
 const timeline = new WeightedTimeline(el("timeline"), actions);
 const monitor = new MonitorBridge(actions);
 const preferences = createPreferences({
@@ -118,21 +121,39 @@ function tick() {
   monitor.update(s);
 }
 
+function saveStatus(label: string) {
+  const value = tr(label);
+  for (const id of ["save-status", "plan-save-status", "quick-save-status"]) el(id).textContent = value;
+}
+
 function save() {
   clearTimeout(saveTimeout);
   const run = async () => {
     if (!plan || writtenRevision === editRevision) return;
     const updated = editRevision;
     const id = plan.id;
-    el("save-status").textContent = tr("Saving …");
+    saveStatus("Saving …");
     try {
-      await invoke("save_plan", { id, pages: plan.pages.map(p => ({ ...p })), totalSeconds: plan.totalSeconds });
+      const result = await invoke<{ location: string; refreshed?: Plan }>("save_plan", { id, pages: plan.pages.map(p => ({ ...p })), totalSeconds: plan.totalSeconds });
       if (plan.id === id) {
         writtenRevision = updated;
-        if (updated === editRevision) el("save-status").textContent = tr("Saved");
+        if (result?.refreshed) {
+          planDialog.close();
+          slideMenu.close();
+          Object.assign(plan, result.refreshed);
+          writtenRevision = editRevision;
+          refreshSchedule();
+          drawPage(page);
+          message(tr("The .btrack changed on disk. Its latest schedule has been loaded."));
+        }
+        const label = result?.location === "readonly" ? "The .btrack is read-only. Changes are saved locally."
+          : result?.location === "reopen" ? "The .btrack no longer matches this PDF. Reopen the presentation."
+          : result?.location === "btrack" ? "Saved to .btrack" : "Saved locally";
+        if (result?.location === "reopen" || result?.location === "readonly") message(tr(label));
+        if (writtenRevision === editRevision) saveStatus(label);
       }
     } catch (error) {
-      el("save-status").textContent = tr("Save failed");
+      saveStatus("Save failed");
       throw error;
     }
   };
@@ -142,15 +163,15 @@ function save() {
 
 async function exportPlan() {
   if (!plan || committing) return;
-  const data = { id: plan.id, pages: plan.pages.map(p => ({ ...p })), totalSeconds: plan.totalSeconds };
   await save();
+  const data = { id: plan.id, pages: plan.pages.map(p => ({ ...p })), totalSeconds: plan.totalSeconds };
   const path = await invoke<string | null>("export_plan", { ...data, dialogTitle: tr("Save schedule") });
   if (path) message(tr("Saved schedule and notes: {path}", { path }));
 }
 
 function edited() {
   editRevision++;
-  el("save-status").textContent = tr("Modified");
+  saveStatus("Modified");
   clearTimeout(saveTimeout);
   saveTimeout = setTimeout(() => void save().catch(report), 450);
 }
@@ -165,36 +186,100 @@ function project() {
   return projectionQueue;
 }
 
+function enabledPage(start: number, direction: 1 | -1) {
+  const count = plan?.pages.length ?? 0;
+  for (let candidate = start; candidate >= 1 && candidate <= count; candidate += direction) {
+    if (!disabledPages.has(candidate)) return candidate;
+  }
+}
+
+// Remote navigation uses PDF page numbers, including Home and End.
+function navigateTo(target: number) {
+  if (!plan) return;
+  const direction = target < page ? -1 : 1;
+  const candidate = Math.max(1, Math.min(target, plan.pages.length));
+  const destination = enabledPage(candidate, direction) ?? enabledPage(candidate, direction === 1 ? -1 : 1);
+  if (destination !== undefined && destination !== page) drawPage(destination);
+}
+
+function toggleSlide(number: number) {
+  if (!plan || committing) return;
+  const slide = plan.pages[number - 1];
+  if (!slide.disabled && disabledPages.size + 1 >= plan.pages.length) return;
+  slide.disabled = !slide.disabled;
+  refreshSchedule();
+  edited();
+}
+
+function changeTime(number: number, seconds: number) {
+  if (!plan || plan.pages[number - 1].seconds === seconds) return;
+  plan.pages[number - 1].seconds = seconds;
+  rebuildTiming();
+  tick();
+  edited();
+}
+
+function changeNote(number: number, value: string | null) {
+  if (!plan) return;
+  plan.pages[number - 1].notes = value;
+  if (page === number) notes.value = value ?? "";
+  edited();
+}
+
+function refreshSchedule() {
+  if (!plan) return;
+  disabledPages.clear();
+  plan.pages.forEach((s, i) => { if (s.disabled) disabledPages.add(i + 1); });
+  if (disabledPages.size === plan.pages.length) {
+    disabledPages.delete(1);
+    plan.pages[0].disabled = false;
+    message(tr("All slides are disabled. Slide 1 is active for this presentation."));
+  }
+  rebuildTiming();
+  sidebar.refreshDisabled();
+  if (disabledPages.has(page)) drawPage(enabledPage(page, 1) ?? enabledPage(page, -1)!);
+  else { updateNavigation(); tick(); }
+}
+
+function updateNavigation() {
+  if (!pdf || !plan) return;
+  const following = enabledPage(page + 1, 1);
+  el("next-pdf").hidden = following === undefined;
+  el("last-slide").hidden = following !== undefined;
+  if (following !== undefined) next.show(pdf, following, split ? "left" : "full");
+  else next.clear();
+  el("next-number").textContent = following === undefined ? "–" : String(following).padStart(2, "0");
+  el<HTMLButtonElement>("previous").disabled = enabledPage(page - 1, -1) === undefined;
+  el<HTMLButtonElement>("next").disabled = following === undefined && clock.finished;
+  sidebar.update(pdf, page, split);
+}
+
 function drawPage(step: number) {
   if (!pdf || !plan) return;
-  page = Math.max(1, Math.min(step, plan.pages.length));
+  const target = Math.max(1, Math.min(step, plan.pages.length));
+  if (disabledPages.has(target)) return;
+  page = target;
+  document.querySelector<HTMLElement>(".stage-well")!.dataset.slide = String(page);
   const currentPdf = pdf;
   const pageNumber = page;
   const slide = plan.pages[page - 1];
   const count = plan.pages.length;
   const crop = split ? "left" : "full";
   primary.show(pdf, page, crop);
-  el("next-pdf").hidden = page === count;
-  el("last-slide").hidden = page !== count;
-  if (page < count) next.show(pdf, page + 1, crop);
-  else next.clear();
   el("right-notes").hidden = !split;
   if (split) right.show(pdf, page, "right");
   else right.clear();
   notes.value = slide.notes ?? "";
   if (slide.notes === null) {
     void annotationNotes(pdf, page).then(value => {
-      if (currentPdf === pdf && pageNumber === page && slide.notes === null) notes.value = value;
+      if (currentPdf === pdf && pageNumber === page && plan?.pages[page - 1] === slide && slide.notes === null) notes.value = value;
     }).catch(report);
   }
   el("current-number").textContent = String(page).padStart(2, "0");
-  el("next-number").textContent = page === count ? "–" : String(page + 1).padStart(2, "0");
   pageJump.max = String(count);
   pageJump.value = String(page);
   el("page-count").textContent = `/ ${count}`;
-  el<HTMLButtonElement>("previous").disabled = page === 1;
-  el<HTMLButtonElement>("next").disabled = page === count && clock.finished;
-  sidebar.update(pdf, page, split);
+  updateNavigation();
   annotations.show(plan.id, page, split);
   media.show(pdf, plan.id, page, split);
   tick();
@@ -203,8 +288,11 @@ function drawPage(step: number) {
 
 function rebuildTiming() {
   if (!plan || !pdf) return;
-  const weights = plan.pages.map(slide => slide.seconds);
-  clock.configure(weights, plan.totalSeconds);
+  const originals = plan.latexPages;
+  const automatic = plan.pages.reduce((sum, slide, i) => sum + (originals?.[i].disabled ? 0 : slide.seconds), 0);
+  const total = plan.totalSeconds ?? (automatic || plan.pages[0].seconds);
+  const weights = plan.pages.map((slide, i) => disabledPages.has(i + 1) ? 0 : slide.seconds);
+  clock.configure(weights, total);
   headerTotal.value = String(Number((clock.total / 60).toFixed(2)));
   timeline.setDeck(pdf, weights, split);
   monitor.setDeck(plan.id, weights, split);
@@ -241,6 +329,7 @@ async function loadDeck(handle: DeckHandle, revision: number) {
     committing = true;
     document.querySelector<HTMLElement>(".top-actions")!.inert = true;
     planDialog.close();
+    slideMenu.close();
     el("workspace").inert = true;
     await save();
     const settings = await invoke<Plan>("activate_deck", { id: handle.id, pageCount: staged.numPages });
@@ -248,6 +337,7 @@ async function loadDeck(handle: DeckHandle, revision: number) {
     pdf = staged;
     staged = undefined;
     plan = { ...settings, id: handle.id, name: handle.name };
+    disabledPages.clear();
     page = 1;
     black = false;
     media.setBlack(false);
@@ -261,13 +351,14 @@ async function loadDeck(handle: DeckHandle, revision: number) {
     const title = info?.Title?.trim() || handle.name.replace(/\.pdf$/i, "");
     el("deck-title").textContent = title;
     document.title = title + " · BeamerTrack";
-    el("save-status").textContent = "";
+    saveStatus("");
     el("message").hidden = true;
-    rebuildTiming();
+    refreshSchedule();
     headerTotal.disabled = el<HTMLButtonElement>("eject").disabled = false;
     el<HTMLButtonElement>("audience").disabled = el<HTMLButtonElement>("plan").disabled = false;
-    drawPage(1);
+    drawPage(enabledPage(1, 1)!);
     if (previous) void previous.loadingTask.destroy().catch(report);
+    if (settings.legacyPlan) message(tr("Previous local edits are available in Schedule."));
     if (settings.warnings.length) message(settings.warnings.map(warning => tr(warning)).join(" "));
   } finally {
     committing = false;
@@ -304,12 +395,13 @@ function ejectDeck() {
       annotations.collapse();
       annotations.show(null, 1, false);
       for (const surface of [primary, next, right]) surface.clear();
+      slideMenu.close();
       sidebar.clear();
       timeline.setDeck(null, [], false);
       monitor.setDeck(null, [], false);
       editRevision = writtenRevision = 0;
       notes.value = "";
-      el("save-status").textContent = "";
+      saveStatus("");
       el("file-name").textContent = tr("No PDF open");
       el("deck-title").textContent = "";
       document.title = "BeamerTrack";
@@ -373,7 +465,8 @@ function toggleTimer() {
 
 function advance() {
   if (!plan) return;
-  if (page < plan.pages.length) drawPage(page + 1);
+  const following = enabledPage(page + 1, 1);
+  if (following !== undefined) drawPage(following);
   else {
     clock.finish();
     media.stop();
@@ -392,19 +485,26 @@ function showPlan() {
   if (!plan || !pdf) return;
   const deck = plan;
   const splitKey = "split:" + (pdf.fingerprints[0] ?? deck.name);
-  openPlanEditor(deck, clock.total, split, async changes => {
-    changes.weights.forEach((value, i) => {
-      deck.pages[i].seconds = value;
-      deck.pages[i].notes = changes.notes[i];
-    });
-    deck.totalSeconds = changes.totalSeconds;
-    split = changes.split;
-    localStorage.setItem(splitKey, String(split));
-    edited();
-    rebuildTiming();
+  function replaceSchedule(values: typeof deck.pages, total: number | null) {
+    deck.pages = values.map(p => ({ ...p }));
+    deck.totalSeconds = total;
+    deck.legacyPlan = null;
+    refreshSchedule();
     drawPage(page);
-    await save();
-  }, report);
+    edited();
+  }
+  openPlanEditor(deck, split, {
+    total: () => clock.total, time: changeTime, note: changeNote, toggle: toggleSlide,
+    setTotal: value => { deck.totalSeconds = value; rebuildTiming(); tick(); edited(); },
+    setSplit: value => {
+      split = value;
+      localStorage.setItem(splitKey, String(split));
+      rebuildTiming();
+      drawPage(page);
+    },
+    restore: () => { if (deck.latexPages) replaceSchedule(deck.latexPages, null); },
+    importEdits: () => { if (deck.legacyPlan) replaceSchedule(deck.legacyPlan.pages, deck.legacyPlan.totalSeconds); },
+  });
 }
 
 async function keyboard(key: string) {
@@ -413,9 +513,9 @@ async function keyboard(key: string) {
   if (!plan) return;
   switch (key.toLowerCase()) {
     case "arrowright": case "arrowdown": case "pagedown": advance(); break;
-    case "arrowleft": case "arrowup": case "pageup": drawPage(page - 1); break;
-    case "home": drawPage(1); break;
-    case "end": drawPage(plan.pages.length); break;
+    case "arrowleft": case "arrowup": case "pageup": navigateTo(page - 1); break;
+    case "home": navigateTo(1); break;
+    case "end": navigateTo(plan.pages.length); break;
     case "p": toggleTimer(); break;
     case "v": media.playOrToggle(true); break;
     case " ": if (!media.playOrToggle()) toggleTimer(); break;
@@ -444,7 +544,7 @@ el("demo").onclick = () => void choose("open_demo").catch(report);
 el("audience").onclick = () => void toggleAudience().catch(report);
 el("timer").onclick = toggleTimer;
 el("reset").onclick = resetClock;
-el("previous").onclick = () => drawPage(page - 1);
+el("previous").onclick = () => navigateTo(page - 1);
 el("next").onclick = advance;
 el("monitor").onclick = () => void monitor.toggle().catch(report);
 el("plan").onclick = showPlan;
@@ -466,7 +566,7 @@ headerTotal.onchange = () => {
 };
 pageJump.onchange = () => {
   if (Number.isInteger(pageJump.valueAsNumber)) drawPage(pageJump.valueAsNumber);
-  else pageJump.value = String(page);
+  pageJump.value = String(page);
 };
 for (const input of [headerTotal, pageJump]) {
   input.onfocus = () => input.select();
@@ -504,6 +604,7 @@ async function startNative() {
     listen<string>("audience-key", e => void keyboard(e.payload).catch(report)),
     listen<string>("audience-error", e => report(e.payload)),
     getCurrentWindow().onCloseRequested(async event => {
+      (document.activeElement as HTMLElement | null)?.blur();
       try { await save(); }
       catch (error) { event.preventDefault(); report(error); }
     }),
