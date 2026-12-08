@@ -55,6 +55,18 @@ async function openDemo(t) {
   return { page, plan, errors };
 }
 
+test("the webview context menu is suppressed in every window", async t => {
+  const { page } = await openDemo(t);
+  for (const [view, target] of [["", "#notes"], ["monitor", ".monitor-timeline"], ["audience", "html.audience #app"]]) {
+    if (view) await page.goto(new URL("?view=" + view, page.url()).href);
+    await page.evaluate(() => {
+      window.addEventListener("contextmenu", e => { window.menuPrevented = e.defaultPrevented; }, { once: true });
+    });
+    await page.locator(target).click({ button: "right" });
+    assert.equal(await page.evaluate(() => window.menuPrevented), true, view || "presenter");
+  }
+});
+
 test("presenter controls work together on the bundled PDF", { timeout: 45_000 }, async t => {
   const { page, plan, errors } = await openDemo(t);
   await page.click("#overview");
